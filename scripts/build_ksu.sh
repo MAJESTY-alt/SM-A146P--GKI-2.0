@@ -1,6 +1,7 @@
+
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
-# Root flavors: SukiSU, KernelSU-Next, FinaSU, host, none.
+# Root flavors: SukiSU, KernelSU-Next, FinaSU, KazeSU, host, none.
 
 set -euo pipefail
 
@@ -30,6 +31,11 @@ case "$KSU" in
         FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
         FINASU_DIRNAME="FinaSU"
         ;;
+    kazesu)
+        KSU_MODE="builtin"
+        KAZESU_REF="${KAZESU_REF:-}"
+        KSU_DIRNAME="KernelSU"
+        ;;
     host)
         KSU_MODE="host"
         ;;
@@ -37,7 +43,7 @@ case "$KSU" in
         KSU_MODE="none"
         ;;
     *)
-        echo "KSU must be sukisu, next, finasu, host or none" >&2
+        echo "KSU must be sukisu, next, finasu, kazesu, host or none" >&2
         exit 1
         ;;
 esac
@@ -102,7 +108,7 @@ fetch_ksu() {
 # --------------------------------------------------------- hooks
 
 restore_hooks() {
-    sed -i '/^obj-\$(CONFIG_KSU) += kernelsu\/$/d' \
+    sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' \
         "$KERNEL_DIR/drivers/Makefile"
 
     sed -i '/^source "drivers\/kernelsu\/Kconfig"$/d' \
@@ -134,7 +140,6 @@ setup_builtin() {
 setup_finasu() {
     FINASU_SRC="$ROOT/$FINASU_DIRNAME"
 
-    # Remove any previous KernelSU-family integration.
     remove_builtin
 
     if [ ! -d "$FINASU_SRC/.git" ]; then
@@ -164,10 +169,48 @@ setup_finasu() {
     )
 }
 
+# --------------------------------------------------------- KazeSU
+
+setup_kazesu() {
+    log "Setting up KazeSU built-in integration"
+
+    remove_builtin
+
+    local setup_script
+    setup_script="$(mktemp)"
+
+    log "Downloading official KazeSU setup script"
+
+    curl -fL --retry 3 \
+        "https://raw.githubusercontent.com/KazeSU/KazeSU/main/kernel/setup.sh" \
+        -o "$setup_script"
+
+    trap restore_hooks EXIT
+
+    (
+        cd "$KERNEL_DIR"
+
+        if [ -n "$KAZESU_REF" ]; then
+            bash "$setup_script" "$KAZESU_REF"
+        else
+            bash "$setup_script"
+        fi
+    )
+
+    rm -f "$setup_script"
+
+    [ -L "$KERNEL_DIR/drivers/kernelsu" ] || \
+        die "KazeSU integration did not create drivers/kernelsu"
+
+    log "KazeSU integration completed"
+}
+
 # --------------------------------------------------------- select integration
 
 if [ "$KSU" = finasu ]; then
     setup_finasu
+elif [ "$KSU" = kazesu ]; then
+    setup_kazesu
 else
     case "$KSU_MODE" in
         builtin)
@@ -203,7 +246,6 @@ MAKE_ARGS=(
 )
 
 # Official FinaSU Manager signature.
-# The official certificate is trusted in signature slot 2.
 if [ "$KSU" = finasu ]; then
     MAKE_ARGS+=(
         KSU_REQUIRE_PREINIT=1
@@ -230,6 +272,8 @@ FRAGMENTS=(
 
 if [ "$KSU" = finasu ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/finasu.config")
+elif [ "$KSU" = kazesu ]; then
+    FRAGMENTS+=("$ROOT/scripts/configs/kazesu.config")
 elif [ "$KSU_MODE" = builtin ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
 fi
@@ -266,6 +310,12 @@ case "$KSU" in
         check_cfg KALLSYMS_ALL y
         check_cfg EXT4_FS y
         check_cfg HEADERS_INSTALL y
+        check_cfg SECURITY_DEFEX n
+        ;;
+    kazesu)
+        check_cfg KSU y
+        check_cfg KPM y
+        check_cfg KALLSYMS_ALL y
         check_cfg SECURITY_DEFEX n
         ;;
     *)
