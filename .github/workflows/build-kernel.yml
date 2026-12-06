@@ -1,3 +1,4 @@
+
 name: Build kernel / KernelSU
 
 on:
@@ -134,18 +135,11 @@ jobs:
 
           ./scripts/repack_boot.sh "$f" out/dist/Image out/dist
 
-      - name: Upload build artifacts
+      - name: Upload AnyKernel3 ZIP only
         uses: actions/upload-artifact@v4
         with:
           name: a14xm-${{ env.KSU }}-${{ env.KSU_MODE }}-${{ env.KREL }}
-          path: |
-            out/dist/android15-6.6_kernelsu.ko
-            out/dist/Image
-            out/dist/Image.gz
-            out/dist/Image.lz4
-            out/dist/AK3-*.zip
-            out/dist/boot.img
-            out/dist/boot.tar
-            out/dist/kernel.config
-            out/dist/kernel.release
-          if-no-files-found: warn
+          path: out/dist/AK3-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          
