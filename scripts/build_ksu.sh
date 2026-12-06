@@ -281,7 +281,7 @@ FRAGMENTS=(
 if [ "$KSU" = finasu ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/finasu.config")
 elif [ "$KSU" = kazesu ]; then
-    FRAGMENTS+=("$ROOT/scripts/configs/kazesu.config")
+    FRAGMENTS+=("$ROOT/scripts/configs/kazesu.configs")
 elif [ "$KSU_MODE" = builtin ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
 fi
