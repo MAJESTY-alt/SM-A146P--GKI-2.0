@@ -1,4 +1,3 @@
-
 name: Build kernel / KernelSU
 
 on:
@@ -7,14 +6,8 @@ on:
       ksu:
         description: "Select root flavor"
         type: choice
-        options: [host, sukisu, next, finasu, kazesu, none]
-        default: host
-
-      ksu_mode:
-        description: "LKM or built-in"
-        type: choice
-        options: [lkm, builtin]
-        default: lkm
+        options: [next, finasu, sukisu, kazesu, all, none]
+        default: next
 
       ksu_ref:
         description: "Tag or commit for SukiSU / KernelSU Next"
@@ -25,7 +18,7 @@ on:
         default: ""
 
       kazesu_ref:
-        description: "Optional KazeSU tag or commit (blank uses latest tag)"
+        description: "Optional KazeSU tag or commit (blank uses pinned commit)"
         default: ""
 
       localversion_suffix:
@@ -47,12 +40,16 @@ env:
   CLANG_REF: android-15.0.0_r1
   MAGISK_VERSION: v31.1
 
-  KSU: ${{ inputs.ksu || 'host' }}
-  KSU_MODE: ${{ inputs.ksu == 'finasu' && 'builtin' || inputs.ksu == 'kazesu' && 'builtin' || inputs.ksu_mode || 'lkm' }}
-
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || format('["{0}"]', inputs.ksu || 'next')) }}
     runs-on: ubuntu-24.04
+    env:
+      KSU: ${{ matrix.ksu }}
+      KSU_MODE: builtin
     timeout-minutes: 180
 
     steps:
@@ -97,8 +94,6 @@ jobs:
           [ -n "$KSU_REF" ] || unset KSU_REF
           [ -n "$FINASU_REF" ] || unset FINASU_REF
           [ -n "$KAZESU_REF" ] || unset KAZESU_REF
-          [ "$KSU" = none ] && unset KSU_MODE || true
-
           export CLANG_DIR="$HOME/clang"
 
           ./scripts/build_ksu.sh
@@ -106,7 +101,7 @@ jobs:
           echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
 
       - name: Package AnyKernel3
-        if: hashFiles('out/dist/Image') != '' && hashFiles('out/dist/android15-6.6_kernelsu.ko') == ''
+        if: hashFiles('out/dist/Image') != ''
         run: |
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
 
@@ -118,7 +113,7 @@ jobs:
           (cd ak3 && zip -r9 "../out/dist/AK3-a14xm-${KREL}.zip" . -x '*.placeholder')
 
       - name: Repack stock boot image
-        if: ${{ inputs.stock_boot_url && hashFiles('out/dist/android15-6.6_kernelsu.ko') == '' }}
+        if: ${{ inputs.stock_boot_url != '' }}
         env:
           STOCK_BOOT_URL: ${{ inputs.stock_boot_url }}
         run: |
@@ -144,7 +139,7 @@ jobs:
       - name: Upload AnyKernel3 ZIP only
         uses: actions/upload-artifact@v4
         with:
-          name: a14xm-${{ env.KSU }}-${{ env.KSU_MODE }}-${{ env.KREL }}
+          name: a14xm-${{ matrix.ksu }}-builtin-${{ env.KREL }}
           path: out/dist/AK3-*.zip
           if-no-files-found: error
           compression-level: 0
