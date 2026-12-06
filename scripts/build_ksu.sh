@@ -33,7 +33,7 @@ case "$KSU" in
         ;;
     kazesu)
         KSU_MODE="builtin"
-        KAZESU_REF="${KAZESU_REF:-}"
+        KAZESU_REF="${KAZESU_REF:-6b9209f5d76b38c5f91ac28fa151c9736ec0da09}"
         KSU_DIRNAME="KernelSU"
         ;;
     host)
