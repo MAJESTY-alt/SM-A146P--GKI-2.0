@@ -7,11 +7,11 @@ on:
       ksu:
         description: "Select root flavor"
         type: choice
-        options: [host, sukisu, next, finasu, none]
+        options: [host, sukisu, next, finasu, kazesu, none]
         default: host
 
       ksu_mode:
-        description: "LKM or built-in (FinaSU always uses built-in)"
+        description: "LKM or built-in"
         type: choice
         options: [lkm, builtin]
         default: lkm
@@ -22,6 +22,10 @@ on:
 
       finasu_ref:
         description: "FinaSU tag or branch (default v1.8.2)"
+        default: ""
+
+      kazesu_ref:
+        description: "Optional KazeSU tag or commit (blank uses latest tag)"
         default: ""
 
       localversion_suffix:
@@ -44,7 +48,7 @@ env:
   MAGISK_VERSION: v31.1
 
   KSU: ${{ inputs.ksu || 'host' }}
-  KSU_MODE: ${{ inputs.ksu == 'finasu' && 'builtin' || inputs.ksu_mode || 'lkm' }}
+  KSU_MODE: ${{ inputs.ksu == 'finasu' && 'builtin' || inputs.ksu == 'kazesu' && 'builtin' || inputs.ksu_mode || 'lkm' }}
 
 jobs:
   build:
@@ -87,11 +91,13 @@ jobs:
         env:
           KSU_REF: ${{ inputs.ksu_ref }}
           FINASU_REF: ${{ inputs.finasu_ref }}
+          KAZESU_REF: ${{ inputs.kazesu_ref }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
         run: |
           [ -n "$KSU_REF" ] || unset KSU_REF
           [ -n "$FINASU_REF" ] || unset FINASU_REF
-          [ "$KSU" = none ] && unset KSU_MODE
+          [ -n "$KAZESU_REF" ] || unset KAZESU_REF
+          [ "$KSU" = none ] && unset KSU_MODE || true
 
           export CLANG_DIR="$HOME/clang"
 
