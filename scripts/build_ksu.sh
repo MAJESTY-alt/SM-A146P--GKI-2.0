@@ -1,26 +1,24 @@
-
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
-# Root flavors: SukiSU, KernelSU-Next, FinaSU, KazeSU, host, none.
+# Root flavors: KernelSU-Next, FinaSU, SukiSU Ultra, KazeSU, none.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KERNEL_DIR="$ROOT/kernel-6.6"
 DM_DIR="$ROOT/kernel/kernel_device_modules-6.6"
-KMI="android15-6.6"
 
-KSU="${KSU:-sukisu}"
+KSU="${KSU:-next}"
 
 case "$KSU" in
     sukisu)
-        KSU_MODE="${KSU_MODE:-lkm}"
+        KSU_MODE="builtin"
         KSU_REF="${KSU_REF:-v3.0.0}"
         KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Ultra/SukiSU-Ultra.git}"
         KSU_DIRNAME="SukiSU-Ultra"
         ;;
     next)
-        KSU_MODE="${KSU_MODE:-builtin}"
+        KSU_MODE="builtin"
         KSU_REF="${KSU_REF:-v3.4.2}"
         KSU_REPO="${KSU_REPO:-https://github.com/KernelSU-Next/KernelSU-Next.git}"
         KSU_DIRNAME="KernelSU-Next"
@@ -36,22 +34,11 @@ case "$KSU" in
         KAZESU_REF="${KAZESU_REF:-6b9209f5d76b38c5f91ac28fa151c9736ec0da09}"
         KSU_DIRNAME="KernelSU"
         ;;
-    host)
-        KSU_MODE="host"
-        ;;
     none)
         KSU_MODE="none"
         ;;
     *)
-        echo "KSU must be sukisu, next, finasu, kazesu, host or none" >&2
-        exit 1
-        ;;
-esac
-
-case "$KSU_MODE" in
-    lkm|builtin|host|none) ;;
-    *)
-        echo "KSU_MODE must be lkm or builtin" >&2
+        echo "KSU must be next, finasu, sukisu, kazesu or none" >&2
         exit 1
         ;;
 esac
@@ -219,23 +206,11 @@ if [ "$KSU" = finasu ]; then
     setup_finasu
 elif [ "$KSU" = kazesu ]; then
     setup_kazesu
+elif [ "$KSU" = none ]; then
+    remove_builtin
 else
-    case "$KSU_MODE" in
-        builtin)
-            fetch_ksu
-            setup_builtin
-            ;;
-        lkm)
-            fetch_ksu
-            remove_builtin
-            ;;
-        host)
-            remove_builtin
-            ;;
-        none)
-            remove_builtin
-            ;;
-    esac
+    fetch_ksu
+    setup_builtin
 fi
 
 # --------------------------------------------------------- build arguments
@@ -282,12 +257,9 @@ if [ "$KSU" = finasu ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/finasu.config")
 elif [ "$KSU" = kazesu ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/kazesu.configs")
-elif [ "$KSU_MODE" = builtin ]; then
+elif [ "$KSU" != none ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
 fi
-
-[ "$KSU_MODE" = host ] && \
-    FRAGMENTS+=("$ROOT/scripts/configs/lkm-host.config")
 
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
 
@@ -326,21 +298,12 @@ case "$KSU" in
         check_cfg KALLSYMS_ALL y
         check_cfg SECURITY_DEFEX n
         ;;
+    none)
+        check_cfg KSU undef
+        ;;
     *)
-        case "$KSU_MODE" in
-            builtin)
-                check_cfg KSU y
-                check_cfg SECURITY_DEFEX n
-                ;;
-            host)
-                check_cfg KSU undef
-                check_cfg SECURITY_DEFEX n
-                check_cfg MODULE_SIG_FORCE n
-                ;;
-            *)
-                check_cfg KSU undef
-                ;;
-        esac
+        check_cfg KSU y
+        check_cfg SECURITY_DEFEX n
         ;;
 esac
 
@@ -368,57 +331,6 @@ fi
 
 RELEASE=$(cat "$BUILD_OBJ/include/config/kernel.release")
 echo "$RELEASE" > "$DIST/kernel.release"
-
-# --------------------------------------------------------- LKM build
-
-if [ "$KSU_MODE" = lkm ]; then
-    log "Building kernelsu.ko ($KSU_DIRNAME)"
-
-    cp "$BUILD_OBJ/vmlinux.symvers" "$BUILD_OBJ/Module.symvers"
-
-    make "${MAKE_ARGS[@]}" modules_prepare >/dev/null
-
-    KO_SRC="$KSU_SRC/kernel"
-
-    KSU_ARGS=(CONFIG_KSU=m KBUILD_MODPOST_WARN=1)
-
-    [ "$KSU" = sukisu ] && KSU_ARGS+=(CONFIG_KPM=y)
-
-    make "${MAKE_ARGS[@]}" M="$KO_SRC" \
-        "${KSU_ARGS[@]}" clean >/dev/null 2>&1 || true
-
-    make "${MAKE_ARGS[@]}" M="$KO_SRC" \
-        "${KSU_ARGS[@]}" modules
-
-    KO="$DIST/${KMI}_kernelsu.ko"
-
-    cp "$KO_SRC/kernelsu.ko" "$KO"
-    llvm-strip -d "$KO"
-
-    : > "$BUILD_OBJ/empty"
-
-    llvm-objcopy --update-section \
-        __versions="$BUILD_OBJ/empty" "$KO"
-
-    if [ -f "$KO_SRC/tools/check_symbol.c" ]; then
-        cc -O2 -o "$BUILD_OBJ/check_symbol" \
-            "$KO_SRC/tools/check_symbol.c"
-
-        "$BUILD_OBJ/check_symbol" "$KO" "$BUILD_OBJ/vmlinux"
-    fi
-
-    HASH=$("$KERNEL_DIR/scripts/config" \
-        --file "$BUILD_OBJ/.config" --state MODULE_SIG_HASH)
-
-    "$BUILD_OBJ/scripts/sign-file" "$HASH" \
-        "$DM_DIR/certs/mtk_signing_key.pem" \
-        "$BUILD_OBJ/certs/signing_key.x509" "$KO"
-
-    VERMAGIC=$(grep -a -o -m1 \
-        'vermagic=[[:print:]]*' "$KO" || true)
-
-    log "kernelsu.ko ready: $VERMAGIC"
-fi
 
 log "Build complete: $RELEASE"
 ls -la "$DIST"
