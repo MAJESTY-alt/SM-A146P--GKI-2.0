@@ -172,37 +172,45 @@ setup_finasu() {
 # --------------------------------------------------------- KazeSU
 
 setup_kazesu() {
-    log "Setting up KazeSU built-in integration"
+    log "Setting up KazeSU from official GitHub repository"
 
     remove_builtin
 
-    local setup_script
-    setup_script="$(mktemp)"
+    KAZESU_REPO="https://github.com/KazeSU/KazeSU.git"
+    KAZESU_SRC="$KERNEL_DIR/KernelSU"
 
-    log "Downloading official KazeSU setup script"
+    if [ -d "$KAZESU_SRC/.git" ]; then
+        log "Updating existing KazeSU source"
+        git -C "$KAZESU_SRC" remote set-url origin "$KAZESU_REPO"
+        git -C "$KAZESU_SRC" fetch --quiet --tags origin
+    else
+        rm -rf "$KAZESU_SRC"
+        log "Cloning KazeSU from GitHub"
+        git clone --quiet "$KAZESU_REPO" "$KAZESU_SRC"
+    fi
 
-    curl -fL --retry 3 \
-        "https://raw.githubusercontent.com/KazeSU/KazeSU/main/kernel/setup.sh" \
-        -o "$setup_script"
+    if [ -n "$KAZESU_REF" ]; then
+        log "Checking out KazeSU ref: $KAZESU_REF"
+        git -C "$KAZESU_SRC" checkout --quiet "$KAZESU_REF"
+    else
+        LATEST_TAG=$(git -C "$KAZESU_SRC" tag --sort=-version:refname | head -n1)
 
-    trap restore_hooks EXIT
-
-    (
-        cd "$KERNEL_DIR"
-
-        if [ -n "$KAZESU_REF" ]; then
-            bash "$setup_script" "$KAZESU_REF"
+        if [ -n "$LATEST_TAG" ]; then
+            log "Using latest KazeSU tag: $LATEST_TAG"
+            git -C "$KAZESU_SRC" checkout --quiet "$LATEST_TAG"
         else
-            bash "$setup_script"
+            log "No tags found; using the default GitHub branch"
         fi
-    )
+    fi
 
-    rm -f "$setup_script"
+    [ -d "$KAZESU_SRC/kernel" ] || \
+        die "KazeSU kernel directory not found"
 
-    [ -L "$KERNEL_DIR/drivers/kernelsu" ] || \
-        die "KazeSU integration did not create drivers/kernelsu"
+    log "KazeSU version: $(git -C "$KAZESU_SRC" describe --tags --always)"
 
-    log "KazeSU integration completed"
+    setup_builtin
+
+    log "KazeSU built-in integration completed"
 }
 
 # --------------------------------------------------------- select integration
