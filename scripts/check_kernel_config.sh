@@ -4,9 +4,10 @@
 set -euo pipefail
 
 CONFIG_FILE="${1:-}"
+ROOT_FLAVOR="${2:-}"
 
-if [[ -z "$CONFIG_FILE" ]]; then
-    echo "Usage: $0 <kernel-config>"
+if [[ -z "$CONFIG_FILE" || -z "$ROOT_FLAVOR" ]]; then
+    echo "Usage: $0 <kernel-config> <root-flavor>"
     exit 1
 fi
 
@@ -32,7 +33,7 @@ check_config() {
     if [[ "$actual" != "$expected" ]]; then
         echo "ERROR: CONFIG_${name}"
         echo "Expected: ${expected}"
-        echo "Actual:   ${actual:-undefined}"
+        echo "Actual: ${actual:-undefined}"
         return 1
     fi
 
@@ -40,12 +41,42 @@ check_config() {
 }
 
 echo "Checking Galaxy A14 5G kernel configuration..."
+echo "Root flavor: $ROOT_FLAVOR"
 
+# Shared kernel requirements
 check_config MODVERSIONS y
 check_config KPROBES y
 check_config OVERLAY_FS y
 check_config TMPFS_XATTR y
 check_config TMPFS_POSIX_ACL y
 
+# Root-flavor requirements
+case "$ROOT_FLAVOR" in
+    kazesu)
+        check_config KSU y
+        check_config KPM y
+        check_config KALLSYMS_ALL y
+        check_config SECURITY_DEFEX n
+        ;;
+    finasu)
+        check_config KSU y
+        check_config KALLSYMS_ALL y
+        check_config EXT4_FS y
+        check_config HEADERS_INSTALL y
+        check_config SECURITY_DEFEX n
+        ;;
+    sukisu|next)
+        check_config KSU y
+        check_config SECURITY_DEFEX n
+        ;;
+    none)
+        check_config KSU undef
+        ;;
+    *)
+        echo "ERROR: Unknown root flavor: $ROOT_FLAVOR"
+        exit 1
+        ;;
+esac
+
 echo
-echo "Kernel configuration checks passed."
+echo "All configuration checks passed for $ROOT_FLAVOR."
