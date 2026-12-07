@@ -275,7 +275,7 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
 
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
 echo "==> Validating kernel configuration..."
-bash "$ROOT/scripts/check_kernel_config.sh" "$BUILD_OBJ/.config"
+bash "$ROOT/scripts/check_kernel_config.sh" "$BUILD_OBJ/.config" "$KSU"
 check_cfg() {
     local got
 
