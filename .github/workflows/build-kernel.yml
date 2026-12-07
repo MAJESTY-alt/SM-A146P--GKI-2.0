@@ -1,3 +1,4 @@
+
 name: Build kernel / KernelSU
 
 on:
@@ -46,11 +47,13 @@ jobs:
       fail-fast: false
       matrix:
         ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || format('["{0}"]', inputs.ksu || 'next')) }}
+
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
     env:
       KSU: ${{ matrix.ksu }}
       KSU_MODE: builtin
-    timeout-minutes: 180
 
     steps:
       - name: Free disk space
@@ -100,6 +103,12 @@ jobs:
 
           echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
 
+      - name: Verify build manifest
+        run: |
+          test -s out/dist/build-manifest.txt
+          echo "Manifest found:"
+          cat out/dist/build-manifest.txt
+
       - name: Package AnyKernel3
         if: hashFiles('out/dist/Image') != ''
         run: |
@@ -136,11 +145,18 @@ jobs:
 
           ./scripts/repack_boot.sh "$f" out/dist/Image out/dist
 
-      - name: Upload AnyKernel3 ZIP only
+      - name: Upload AnyKernel3 artifact
         uses: actions/upload-artifact@v4
         with:
           name: a14xm-${{ matrix.ksu }}-builtin-${{ env.KREL }}
           path: out/dist/AK3-*.zip
           if-no-files-found: error
           compression-level: 0
-          
+
+      - name: Upload build manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: a14xm-${{ matrix.ksu }}-build-manifest
+          path: out/dist/build-manifest.txt
+          if-no-files-found: error
+          compression-level: 0
