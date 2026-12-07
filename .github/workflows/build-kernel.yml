@@ -19,7 +19,7 @@ on:
         default: ""
 
       kazesu_ref:
-        description: "Optional KazeSU tag or commit (blank uses pinned commit)"
+        description: "Optional KazeSU tag or commit"
         default: ""
 
       localversion_suffix:
@@ -103,6 +103,65 @@ jobs:
 
           echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
 
+      - name: Resolve root manager version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          case "$KSU" in
+            next)
+              ROOT_SOURCE="kernel-6.6/KernelSU-Next"
+              ROOT_LABEL="NEXT"
+              ;;
+            sukisu)
+              ROOT_SOURCE="kernel-6.6/SukiSU-Ultra"
+              ROOT_LABEL="SUKISU"
+              ;;
+            finasu)
+              ROOT_SOURCE="FinaSU"
+              ROOT_LABEL="FINASU"
+              ;;
+            kazesu)
+              ROOT_SOURCE="kernel-6.6/KernelSU"
+              ROOT_LABEL="KAZESU"
+              ;;
+            none)
+              ROOT_SOURCE=""
+              ROOT_LABEL="NONE"
+              ;;
+            *)
+              echo "Unknown root flavor: $KSU"
+              exit 1
+              ;;
+          esac
+
+          if [ "$KSU" = none ]; then
+            ROOT_VERSION="none"
+          else
+            test -d "$ROOT_SOURCE/.git"
+            ROOT_VERSION="$(git -C "$ROOT_SOURCE" describe --tags --always)"
+          fi
+
+          if [ "$KSU" = none ]; then
+            AK3_FILENAME="SM-A146P-NONE-GKI-${KREL}.zip"
+          else
+            AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
+          fi
+
+          echo "ROOT_VERSION=$ROOT_VERSION" >> "$GITHUB_ENV"
+          echo "ROOT_LABEL=$ROOT_LABEL" >> "$GITHUB_ENV"
+          echo "AK3_FILENAME=$AK3_FILENAME" >> "$GITHUB_ENV"
+
+          echo "Root flavor: $ROOT_LABEL"
+          echo "Manager version: $ROOT_VERSION"
+          echo "Kernel version: $KREL"
+          echo "AnyKernel filename: $AK3_FILENAME"
+
+          {
+            echo "Root manager version: $ROOT_VERSION"
+            echo "AnyKernel filename: $AK3_FILENAME"
+          } >> out/dist/build-manifest.txt
+
       - name: Verify build manifest
         run: |
           test -s out/dist/build-manifest.txt
@@ -119,7 +178,16 @@ jobs:
           cp scripts/anykernel/anykernel.sh ak3/anykernel.sh
           cp out/dist/Image ak3/Image
 
-          (cd ak3 && zip -r9 "../out/dist/AK3-a14xm-${KREL}.zip" . -x '*.placeholder')
+          (
+            cd ak3
+            zip -r9 "../out/dist/${AK3_FILENAME}" . -x '*.placeholder'
+          )
+
+          test -s "out/dist/${AK3_FILENAME}"
+          unzip -t "out/dist/${AK3_FILENAME}"
+
+          echo "Flashable package created:"
+          ls -lh "out/dist/${AK3_FILENAME}"
 
       - name: Repack stock boot image
         if: ${{ inputs.stock_boot_url != '' }}
@@ -145,18 +213,17 @@ jobs:
 
           ./scripts/repack_boot.sh "$f" out/dist/Image out/dist
 
-      - name: Upload AnyKernel3 artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload flashable AnyKernel ZIP directly
+        uses: actions/upload-artifact@v7
         with:
-          name: a14xm-${{ matrix.ksu }}-builtin-${{ env.KREL }}
-          path: out/dist/AK3-*.zip
+          path: out/dist/${{ env.AK3_FILENAME }}
+          archive: false
           if-no-files-found: error
-          compression-level: 0
 
       - name: Upload build manifest
         uses: actions/upload-artifact@v4
         with:
-          name: a14xm-${{ matrix.ksu }}-build-manifest
+          name: SM-A146P-${{ env.ROOT_LABEL }}-BUILD-MANIFEST
           path: out/dist/build-manifest.txt
           if-no-files-found: error
           compression-level: 0
