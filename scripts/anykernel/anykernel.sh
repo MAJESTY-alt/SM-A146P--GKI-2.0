@@ -1,9 +1,13 @@
-### AnyKernel3 — Galaxy A14 5G (SM-A146U / a14xm) GKI 6.6 + KernelSU-Next
-## Basado en la plantilla de osm0sis @ xda-developers
+
+#!/usr/bin/env bash
+
+### AnyKernel3 — Galaxy A14 5G (SM-A146P / SM-A146U)
+### GKI 2.0 — Android 15 / Kernel 6.6
+### Based on osm0sis @ XDA Developers
 
 ### AnyKernel setup
 properties() { '
-kernel.string=GKI-BY "MAJESTY" FINASU_KAZESU_SUKISU ROOT
+kernel.string=GKI-FINASU_KAZESU_SUKISU ROOT
 do.devicecheck=1
 do.modules=0
 do.systemless=1
@@ -20,16 +24,35 @@ supported.vendorpatchlevels=
 '; } # end properties
 
 ### AnyKernel install
-# GKI: el boot sólo lleva el kernel; el ramdisk está en vendor_boot/init_boot.
+# GKI: boot only contains the kernel.
 BLOCK=boot;
 IS_SLOT_DEVICE=auto;
 RAMDISK_COMPRESSION=auto;
 PATCH_VBMETA_FLAG=auto;
 
-# import functions/variables and setup patching - see for reference (DO NOT REMOVE)
+# Import AnyKernel3 functions and variables
 . tools/ak3-core.sh;
 
-# Sustituye únicamente el kernel, sin tocar el ramdisk.
+# ---------------------------------------------------------
+# MAJESTY INSTALLER LOGO
+# ---------------------------------------------------------
+
+ui_print ""
+ui_print "  M   M   AAAAA   JJJJJ   EEEEE   SSSSS   TTTTT   Y   Y"
+ui_print "  MM MM  A     A    J    E       S         T      Y Y"
+ui_print "  M M M  AAAAAAA    J    EEEEE    SSSS     T       Y"
+ui_print "  M   M  A     A J  J    E           S    T       Y"
+ui_print "  M   M  A     A  JJ     EEEEE   SSSSS    T       Y"
+ui_print ""
+ui_print "          MAJESTY CUSTOM KERNEL"
+ui_print "          GALAXY A14 5G - a14xm"
+ui_print ""
+
+# ---------------------------------------------------------
+# Replace only the kernel, preserving the ramdisk.
+# ---------------------------------------------------------
+
 split_boot;
 flash_boot;
+
 ## end boot install
