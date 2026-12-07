@@ -62,6 +62,25 @@ die() {
     exit 1
 }
 
+# --------------------------------------------------------- kernel branding
+# Capture source revision BEFORE root integration modifies kernel files.
+
+KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD)"
+
+KERNEL_DIRTY=""
+if [ -n "$(git -C "$KERNEL_DIR" status --porcelain --untracked-files=no)" ]; then
+    KERNEL_DIRTY="-dirty"
+fi
+
+LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX#-}"
+LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-MAJESTY}"
+
+KERNEL_LOCALVERSION="-android15-8-g${KERNEL_COMMIT}${KERNEL_DIRTY}-${LOCALVERSION_SUFFIX}"
+
+log "Kernel source commit: $KERNEL_COMMIT"
+log "Kernel source status: ${KERNEL_DIRTY:-clean}"
+log "Kernel release suffix: $KERNEL_LOCALVERSION"
+
 # --------------------------------------------------------- toolchain
 
 if [ -n "$CLANG_DIR" ]; then
@@ -225,7 +244,7 @@ MAKE_ARGS=(
     CROSS_COMPILE=aarch64-linux-gnu-
     KCFLAGS="-D__ANDROID_COMMON_KERNEL__"
     DEVICE_MODULES_REL_DIR="$DM_DIR"
-    LOCALVERSION="$LOCALVERSION_SUFFIX"
+    LOCALVERSION="$KERNEL_LOCALVERSION"
     -j"$JOBS"
 )
 
@@ -274,8 +293,10 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
     -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
 
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+
 echo "==> Validating kernel configuration..."
 bash "$ROOT/scripts/check_kernel_config.sh" "$BUILD_OBJ/.config" "$KSU"
+
 check_cfg() {
     local got
 
