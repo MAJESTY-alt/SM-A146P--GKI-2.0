@@ -341,5 +341,34 @@ fi
 RELEASE=$(cat "$BUILD_OBJ/include/config/kernel.release")
 echo "$RELEASE" > "$DIST/kernel.release"
 
-log "Build complete: $RELEASE"
-ls -la "$DIST"
+# ---------------------------------------------------------
+# Build provenance manifest
+# ---------------------------------------------------------
+
+get_revision() {
+    local dir="$1"
+
+    if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+        git -C "$dir" rev-parse HEAD
+    else
+        echo "unknown"
+    fi
+}
+
+{
+    echo "Device: Samsung Galaxy A14 5G"
+    echo "Model: SM-A146P"
+    echo "Platform: MT6833"
+    echo "Android target: 15"
+    echo "Kernel target: 6.6"
+    echo "Root flavor: $KSU"
+    echo "Kernel release: $RELEASE"
+    echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
+    echo "Device modules revision: $(get_revision "$DM_DIR")"
+    echo "Compiler: $(clang --version | head -n1)"
+    echo "Build date UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "Config SHA256:"
+    sha256sum "$BUILD_OBJ/.config"
+} > "$DIST/build-manifest.txt"
+
+log "Build manifest generated: $DIST/build-manifest.txt"
