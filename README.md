@@ -3,9 +3,9 @@
 <p align="center">
   <img src="https://github.com/MAJESTY-alt/SM-A146U-P--GKI-2.0/blob/ef456b63a6c590b0b48e5733a10047a2c983933b/docs/1796624250362.jpg" alt="MAJESTY Custom Kernel" width="100%">
 </p><p align="center">
-  **A custom GKI kernel built for the Samsung Galaxy A14 5G.**
+  A custom GKI kernel built for the.           Samsung Galaxy A14 5G
 </p><p align="center">
-  `SM-A146P` · `MT6833` · `Android 15` · `Linux 6.6-89` · `GKI 2.0`
+  `SM-A146P` · `Kernel 6.6-89`
 </p>---
 
 About
@@ -24,6 +24,10 @@ Supported Root Solutions
 Each root flavor is built as a separate kernel variant.
 
 Installation Methods
+
+● TWRP RECOVERY
+
+● KERNEL FLASHER
 
 Built-In Mode
 
@@ -65,10 +69,14 @@ Root Manager Applications
 Official upstream projects and manager downloads:
 
 Root Flavor| Official Project / Manager
-FinaSU| "GitHub" (https://github.com/LyraVoid/FinaSU) · 
-SukiSU Nova| "GitHub" (https://github.com/SukiSU-Nova/SukiSU-Nova) · 
-KazeSU| "GitHub" (https://github.com/KazeSU/KazeSU) · 
-KernelSU Next| "GitHub" (https://github.com/KernelSU-Next/KernelSU-Next) · 
+
+● FinaSU| "GitHub" (https://github.com/LyraVoid/FinaSU) · 
+
+● SukiSU Nova| "GitHub" (https://github.com/SukiSU-Nova/SukiSU-Nova) · 
+
+● KazeSU| "GitHub" (https://github.com/KazeSU/KazeSU) · 
+
+● KernelSU Next| "GitHub" (https://github.com/KernelSU-Next/KernelSU-Next) · 
 
 Use the manager that matches the root flavor included in your kernel build.
 
