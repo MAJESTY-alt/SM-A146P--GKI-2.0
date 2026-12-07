@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
 # Root flavors: KernelSU-Next, FinaSU, SukiSU Ultra, KazeSU, none.
@@ -261,6 +262,9 @@ elif [ "$KSU" != none ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
 fi
 
+# Mountify filesystem configuration for all root flavors
+FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
+
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
 
 log "Generating kernel configuration"
@@ -283,6 +287,11 @@ check_cfg() {
 
 check_cfg MODVERSIONS y
 check_cfg KPROBES y
+
+# Verify Mountify-related kernel options
+check_cfg OVERLAY_FS y
+check_cfg TMPFS_XATTR y
+check_cfg TMPFS_POSIX_ACL y
 
 case "$KSU" in
     finasu)
