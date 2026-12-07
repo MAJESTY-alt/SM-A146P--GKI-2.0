@@ -38,11 +38,11 @@ PATCH_VBMETA_FLAG=auto;
 # ---------------------------------------------------------
 
 ui_print ""
-ui_print "  M   M   AAAAA   JJJJJ   EEEEE   SSSSS   TTTTT   Y   Y"
+ui_print "  M   M   AAAAA   JJJJJ   EEEEE   SSSSS  TTTTT   Y   Y"
 ui_print "  MM MM  A     A    J    E       S         T      Y Y"
 ui_print "  M M M  AAAAAAA    J    EEEEE    SSSS     T       Y"
-ui_print "  M   M  A     A J  J    E           S    T       Y"
-ui_print "  M   M  A     A  JJ     EEEEE   SSSSS    T       Y"
+ui_print "  M   M  A     A J  J    E           S     T       Y"
+ui_print "  M   M  A     A  JJ     EEEEE   SSSSS     T       Y"
 ui_print ""
 ui_print "          MAJESTY CUSTOM KERNEL"
 ui_print "          GALAXY A14 5G - a14xm"
