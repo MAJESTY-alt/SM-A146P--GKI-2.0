@@ -3,7 +3,7 @@
 
 ### AnyKernel setup
 properties() { '
-kernel.string=A14 5G GKI 6.6 KernelSU-Next
+kernel.string=GKI-BY "MAJESTY" FINASU_KAZESU_SUKISU ROOT
 do.devicecheck=1
 do.modules=0
 do.systemless=1
