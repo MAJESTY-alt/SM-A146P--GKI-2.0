@@ -11,6 +11,13 @@ on:
         default: next
         required: true
 
+      performance_profile:
+        description: "Select kernel performance config"
+        type: choice
+        options: [balanced, gaming]
+        default: balanced
+        required: true
+
       release_mode:
         description: "Choose whether to publish a GitHub Release"
         type: choice
