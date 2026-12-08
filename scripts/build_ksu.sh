@@ -293,6 +293,10 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
     -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
 
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+echo "==> Performance config verification"
+for cfg in CPU_FREQ_GOV_SCHEDUTIL CPU_FREQ_GOV_PERFORMANCE PSI UCLAMP_TASK UCLAMP_TASK_GROUP SCHEDSTATS; do
+    "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" --state "$cfg"
+done
 
 echo "==> Validating kernel configuration..."
 bash "$ROOT/scripts/check_kernel_config.sh" "$BUILD_OBJ/.config" "$KSU"
