@@ -14,7 +14,7 @@ on:
       performance_profile:
        description: "Select kernel performance config"
        type: choice
-       options: [balanced, gaming, none]
+       options: [balanced, performance, none]
        default: balanced
        required: true
 
@@ -127,7 +127,7 @@ jobs:
           FINASU_REF: ${{ inputs.finasu_ref }}
           KAZESU_REF: ${{ inputs.kazesu_ref }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
-          EXTRA_CONFIG: ${{ inputs.performance_profile == 'gaming' && 'scripts/configs/gaming.config' || '' }}
+          EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
      
         run: |
           [ -n "$KSU_REF" ] || unset KSU_REF
