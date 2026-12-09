@@ -148,7 +148,7 @@ jobs:
 
           echo "Resolving manager metadata for: $KSU"
 
-          MANAGER_INFO="$(./scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU")"
+          MANAGER_INFO="$(bash ./scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU")"
 
           ROOT_LABEL=""
           ROOT_VERSION=""
