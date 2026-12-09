@@ -112,33 +112,54 @@ jobs:
           path: ~/clang
           key: clang-${{ env.CLANG_VERSION }}-${{ env.CLANG_REF }}
 
-      - name: Download AOSP Clang
-        if: steps.clang-cache.outputs.cache-hit != 'true'
+      
+      - name: Resolve root manager version
+        shell: bash
         run: |
-          mkdir -p ~/clang
-          curl -fL --retry 5 --retry-delay 10 -o clang.tgz \
-            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
-          tar xzf clang.tgz -C ~/clang
-          rm clang.tgz
+          set -euo pipefail
 
-      - name: Build kernel
-        env:
-          KSU_REF: ${{ inputs.ksu_ref }}
-          FINASU_REF: ${{ inputs.finasu_ref }}
-          KAZESU_REF: ${{ inputs.kazesu_ref }}
-          LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
-          EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
-     
-        run: |
-          [ -n "$KSU_REF" ] || unset KSU_REF
-          [ -n "$FINASU_REF" ] || unset FINASU_REF
-          [ -n "$KAZESU_REF" ] || unset KAZESU_REF
+          echo "Resolving manager metadata for: $KSU"
 
-          export CLANG_DIR="$HOME/clang"
+          MANAGER_INFO="$(./scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU")"
 
-          ./scripts/build_ksu.sh
+          ROOT_LABEL=""
+          ROOT_VERSION=""
+          ROOT_COMMIT=""
 
-          echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
+          while IFS='=' read -r key value; do
+            case "$key" in
+              ROOT_LABEL) ROOT_LABEL="$value" ;;
+              ROOT_VERSION) ROOT_VERSION="$value" ;;
+              ROOT_COMMIT) ROOT_COMMIT="$value" ;;
+            esac
+          done <<< "$MANAGER_INFO"
+
+          test -n "$ROOT_LABEL"
+          test -n "$ROOT_VERSION"
+          test -n "$ROOT_COMMIT"
+
+          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
+
+          {
+            echo "ROOT_LABEL=$ROOT_LABEL"
+            echo "ROOT_VERSION=$ROOT_VERSION"
+            echo "ROOT_COMMIT=$ROOT_COMMIT"
+            echo "AK3_FILENAME=$AK3_FILENAME"
+          } >> "$GITHUB_ENV"
+
+          echo "Root flavor: $ROOT_LABEL"
+          echo "Manager version: $ROOT_VERSION"
+          echo "Manager commit: $ROOT_COMMIT"
+          echo "Kernel version: $KREL"
+          echo "AnyKernel filename: $AK3_FILENAME"
+
+          {
+            echo "Root manager: $ROOT_LABEL"
+            echo "Root manager version: $ROOT_VERSION"
+            echo "Root manager commit: $ROOT_COMMIT"
+            echo "AnyKernel filename: $AK3_FILENAME"
+          } >> out/dist/build-manifest.txt
+
 
       
       - name: Resolve root manager version
