@@ -12,11 +12,11 @@ on:
         required: true
 
       performance_profile:
-       description: "Select kernel performance config"
-       type: choice
-       options: [balanced, performance, none]
-       default: balanced
-       required: true
+        description: "Select kernel performance config"
+        type: choice
+        options: [balanced, performance, none]
+        default: balanced
+        required: true
 
       release_mode:
         description: "Choose whether to publish a GitHub Release"
@@ -39,7 +39,7 @@ on:
         default: ""
 
       finasu_ref:
-        description: "FinaSU tag or branch (default v1.8.2)"
+        description: "FinaSU tag or branch (leave empty for build script default)"
         default: ""
 
       kazesu_ref:
@@ -69,10 +69,6 @@ env:
   MAGISK_VERSION: v31.1
 
 jobs:
-  # ---------------------------------------------------------
-  # BUILD MATRIX
-  # ---------------------------------------------------------
-
   build:
     name: Build ${{ matrix.ksu }}
 
@@ -128,8 +124,9 @@ jobs:
           KAZESU_REF: ${{ inputs.kazesu_ref }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
           EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
-     
         run: |
+          set -euo pipefail
+
           [ -n "$KSU_REF" ] || unset KSU_REF
           [ -n "$FINASU_REF" ] || unset FINASU_REF
           [ -n "$KAZESU_REF" ] || unset KAZESU_REF
@@ -138,6 +135,10 @@ jobs:
 
           ./scripts/build_ksu.sh
 
+          test -s out/dist/Image
+          test -s out/dist/kernel.release
+          test -s out/dist/build-manifest.txt
+
           echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
 
       - name: Resolve root manager version
@@ -145,64 +146,61 @@ jobs:
         run: |
           set -euo pipefail
 
-          case "$KSU" in
-            next)
-              ROOT_SOURCE="kernel-6.6/KernelSU-Next"
-              ROOT_LABEL="NEXT"
-              ;;
-            sukisu)
-              ROOT_SOURCE="kernel-6.6/SukiSU-Ultra"
-              ROOT_LABEL="SUKISU"
-              ;;
-            finasu)
-              ROOT_SOURCE="FinaSU"
-              ROOT_LABEL="FINASU"
-              ;;
-            kazesu)
-              ROOT_SOURCE="kernel-6.6/KernelSU"
-              ROOT_LABEL="KAZESU"
-              ;;
-            none)
-              ROOT_SOURCE=""
-              ROOT_LABEL="NONE"
-              ;;
-            *)
-              echo "Unknown root flavor: $KSU"
-              exit 1
-              ;;
-          esac
+          echo "Resolving manager metadata for: $KSU"
 
-          if [ "$KSU" = none ]; then
-            ROOT_VERSION="none"
-            AK3_FILENAME="SM-A146P-NONE-GKI-${KREL}.zip"
-          else
-            test -d "$ROOT_SOURCE/.git"
-            ROOT_VERSION="$(git -C "$ROOT_SOURCE" describe --tags --always)"
-            AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
-          fi
+          MANAGER_INFO="$(./scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU")"
 
-          echo "ROOT_VERSION=$ROOT_VERSION" >> "$GITHUB_ENV"
-          echo "ROOT_LABEL=$ROOT_LABEL" >> "$GITHUB_ENV"
-          echo "AK3_FILENAME=$AK3_FILENAME" >> "$GITHUB_ENV"
+          ROOT_LABEL=""
+          ROOT_VERSION=""
+          ROOT_COMMIT=""
+
+          while IFS='=' read -r key value; do
+            case "$key" in
+              ROOT_LABEL) ROOT_LABEL="$value" ;;
+              ROOT_VERSION) ROOT_VERSION="$value" ;;
+              ROOT_COMMIT) ROOT_COMMIT="$value" ;;
+            esac
+          done <<< "$MANAGER_INFO"
+
+          test -n "$ROOT_LABEL"
+          test -n "$ROOT_VERSION"
+          test -n "$ROOT_COMMIT"
+          test -n "${KREL:-}"
+
+          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
+
+          {
+            echo "ROOT_LABEL=$ROOT_LABEL"
+            echo "ROOT_VERSION=$ROOT_VERSION"
+            echo "ROOT_COMMIT=$ROOT_COMMIT"
+            echo "AK3_FILENAME=$AK3_FILENAME"
+          } >> "$GITHUB_ENV"
 
           echo "Root flavor: $ROOT_LABEL"
           echo "Manager version: $ROOT_VERSION"
+          echo "Manager commit: $ROOT_COMMIT"
           echo "Kernel version: $KREL"
           echo "AnyKernel filename: $AK3_FILENAME"
 
           {
+            echo ""
+            echo "Root manager: $ROOT_LABEL"
             echo "Root manager version: $ROOT_VERSION"
+            echo "Root manager commit: $ROOT_COMMIT"
             echo "AnyKernel filename: $AK3_FILENAME"
           } >> out/dist/build-manifest.txt
 
       - name: Verify build manifest
         run: |
+          set -euo pipefail
           test -s out/dist/build-manifest.txt
           cat out/dist/build-manifest.txt
 
       - name: Package AnyKernel3
         if: hashFiles('out/dist/Image') != ''
         run: |
+          set -euo pipefail
+
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
 
           rm -rf ak3/.git ak3/.github ak3/modules ak3/patch ak3/ramdisk ak3/README.md
@@ -226,6 +224,8 @@ jobs:
         env:
           STOCK_BOOT_URL: ${{ inputs.stock_boot_url }}
         run: |
+          set -euo pipefail
+
           curl -fL --retry 3 -o magisk.apk \
             "https://github.com/topjohnwu/Magisk/releases/download/${MAGISK_VERSION}/Magisk-${MAGISK_VERSION}.apk"
 
@@ -248,6 +248,7 @@ jobs:
       - name: Upload flashable AnyKernel ZIP directly
         uses: actions/upload-artifact@v7
         with:
+          name: ${{ env.AK3_FILENAME }}
           path: out/dist/${{ env.AK3_FILENAME }}
           archive: false
           if-no-files-found: error
@@ -259,11 +260,6 @@ jobs:
           path: out/dist/build-manifest.txt
           if-no-files-found: error
           compression-level: 0
-
-  # ---------------------------------------------------------
-  # RELEASE PUBLISHER
-  # Runs only when explicitly selected during manual dispatch.
-  # ---------------------------------------------------------
 
   publish:
     name: Publish GitHub Release
