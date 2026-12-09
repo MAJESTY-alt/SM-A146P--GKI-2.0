@@ -167,7 +167,10 @@ jobs:
           test -n "$ROOT_COMMIT"
           test -n "${KREL:-}"
 
-          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
+          KERNEL_VERSION="${KREL%%-*}"
+          KERNEL_SUFFIX="${KREL##*-}"
+
+          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
 
           {
             echo "ROOT_LABEL=$ROOT_LABEL"
