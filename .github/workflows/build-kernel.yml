@@ -12,11 +12,11 @@ on:
         required: true
 
       performance_profile:
-       description: "Select kernel performance config"
-       type: choice
-       options: [balanced, performance, none]
-       default: balanced
-       required: true
+        description: "Select kernel performance config"
+        type: choice
+        options: [balanced, performance, none]
+        default: balanced
+        required: true
 
       release_mode:
         description: "Choose whether to publish a GitHub Release"
@@ -39,7 +39,7 @@ on:
         default: ""
 
       finasu_ref:
-        description: "FinaSU tag or branch (default v1.8.2)"
+        description: "FinaSU tag or branch (leave empty for build script default)"
         default: ""
 
       kazesu_ref:
@@ -69,10 +69,6 @@ env:
   MAGISK_VERSION: v31.1
 
 jobs:
-  # ---------------------------------------------------------
-  # BUILD MATRIX
-  # ---------------------------------------------------------
-
   build:
     name: Build ${{ matrix.ksu }}
 
@@ -112,7 +108,39 @@ jobs:
           path: ~/clang
           key: clang-${{ env.CLANG_VERSION }}-${{ env.CLANG_REF }}
 
-      
+      - name: Download AOSP Clang
+        if: steps.clang-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/clang
+          curl -fL --retry 5 --retry-delay 10 -o clang.tgz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
+          tar xzf clang.tgz -C ~/clang
+          rm clang.tgz
+
+      - name: Build kernel
+        env:
+          KSU_REF: ${{ inputs.ksu_ref }}
+          FINASU_REF: ${{ inputs.finasu_ref }}
+          KAZESU_REF: ${{ inputs.kazesu_ref }}
+          LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
+          EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
+        run: |
+          set -euo pipefail
+
+          [ -n "$KSU_REF" ] || unset KSU_REF
+          [ -n "$FINASU_REF" ] || unset FINASU_REF
+          [ -n "$KAZESU_REF" ] || unset KAZESU_REF
+
+          export CLANG_DIR="$HOME/clang"
+
+          ./scripts/build_ksu.sh
+
+          test -s out/dist/Image
+          test -s out/dist/kernel.release
+          test -s out/dist/build-manifest.txt
+
+          echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
+
       - name: Resolve root manager version
         shell: bash
         run: |
@@ -137,6 +165,7 @@ jobs:
           test -n "$ROOT_LABEL"
           test -n "$ROOT_VERSION"
           test -n "$ROOT_COMMIT"
+          test -n "${KREL:-}"
 
           AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
 
@@ -154,52 +183,24 @@ jobs:
           echo "AnyKernel filename: $AK3_FILENAME"
 
           {
+            echo ""
             echo "Root manager: $ROOT_LABEL"
             echo "Root manager version: $ROOT_VERSION"
             echo "Root manager commit: $ROOT_COMMIT"
             echo "AnyKernel filename: $AK3_FILENAME"
           } >> out/dist/build-manifest.txt
-
-
-      
-      - name: Resolve root manager version
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # Resolve metadata from the source used by this build.
-          ./scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU" \
-            | tee /tmp/manager-version.txt
-
-          # Export only machine-readable values into GitHub Actions.
-          grep -E '^(ROOT_LABEL|ROOT_VERSION|ROOT_COMMIT)=' \
-            /tmp/manager-version.txt >> "$GITHUB_ENV"
-
-          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
-          echo "AK3_FILENAME=$AK3_FILENAME" >> "$GITHUB_ENV"
-
-          echo "Root flavor: $ROOT_LABEL"
-          echo "Manager version: $ROOT_VERSION"
-          echo "Manager commit: $ROOT_COMMIT"
-          echo "Kernel version: $KREL"
-          echo "AnyKernel filename: $AK3_FILENAME"
-
-          {
-            echo "Root manager: $ROOT_LABEL"
-            echo "Root manager version: $ROOT_VERSION"
-            echo "Root manager commit: $ROOT_COMMIT"
-            echo "AnyKernel filename: $AK3_FILENAME"
-          } >> out/dist/build-manifest.txt
-
 
       - name: Verify build manifest
         run: |
+          set -euo pipefail
           test -s out/dist/build-manifest.txt
           cat out/dist/build-manifest.txt
 
       - name: Package AnyKernel3
         if: hashFiles('out/dist/Image') != ''
         run: |
+          set -euo pipefail
+
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
 
           rm -rf ak3/.git ak3/.github ak3/modules ak3/patch ak3/ramdisk ak3/README.md
@@ -223,6 +224,8 @@ jobs:
         env:
           STOCK_BOOT_URL: ${{ inputs.stock_boot_url }}
         run: |
+          set -euo pipefail
+
           curl -fL --retry 3 -o magisk.apk \
             "https://github.com/topjohnwu/Magisk/releases/download/${MAGISK_VERSION}/Magisk-${MAGISK_VERSION}.apk"
 
@@ -245,6 +248,7 @@ jobs:
       - name: Upload flashable AnyKernel ZIP directly
         uses: actions/upload-artifact@v7
         with:
+          name: ${{ env.AK3_FILENAME }}
           path: out/dist/${{ env.AK3_FILENAME }}
           archive: false
           if-no-files-found: error
@@ -256,11 +260,6 @@ jobs:
           path: out/dist/build-manifest.txt
           if-no-files-found: error
           compression-level: 0
-
-  # ---------------------------------------------------------
-  # RELEASE PUBLISHER
-  # Runs only when explicitly selected during manual dispatch.
-  # ---------------------------------------------------------
 
   publish:
     name: Publish GitHub Release
