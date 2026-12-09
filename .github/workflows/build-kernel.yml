@@ -140,60 +140,36 @@ jobs:
 
           echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
 
+      
       - name: Resolve root manager version
         shell: bash
         run: |
           set -euo pipefail
 
-          case "$KSU" in
-            next)
-              ROOT_SOURCE="kernel-6.6/KernelSU-Next"
-              ROOT_LABEL="NEXT"
-              ;;
-            sukisu)
-              ROOT_SOURCE="kernel-6.6/SukiSU-Ultra"
-              ROOT_LABEL="SUKISU"
-              ;;
-            finasu)
-              ROOT_SOURCE="FinaSU"
-              ROOT_LABEL="FINASU"
-              ;;
-            kazesu)
-              ROOT_SOURCE="kernel-6.6/KernelSU"
-              ROOT_LABEL="KAZESU"
-              ;;
-            none)
-              ROOT_SOURCE=""
-              ROOT_LABEL="NONE"
-              ;;
-            *)
-              echo "Unknown root flavor: $KSU"
-              exit 1
-              ;;
-          esac
+          # Resolve metadata from the source used by this build.
+          ./scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU" \
+            | tee /tmp/manager-version.txt
 
-          if [ "$KSU" = none ]; then
-            ROOT_VERSION="none"
-            AK3_FILENAME="SM-A146P-NONE-GKI-${KREL}.zip"
-          else
-            test -d "$ROOT_SOURCE/.git"
-            ROOT_VERSION="$(git -C "$ROOT_SOURCE" describe --tags --always)"
-            AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
-          fi
+          # Export only machine-readable values into GitHub Actions.
+          grep -E '^(ROOT_LABEL|ROOT_VERSION|ROOT_COMMIT)=' \
+            /tmp/manager-version.txt >> "$GITHUB_ENV"
 
-          echo "ROOT_VERSION=$ROOT_VERSION" >> "$GITHUB_ENV"
-          echo "ROOT_LABEL=$ROOT_LABEL" >> "$GITHUB_ENV"
+          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KREL}.zip"
           echo "AK3_FILENAME=$AK3_FILENAME" >> "$GITHUB_ENV"
 
           echo "Root flavor: $ROOT_LABEL"
           echo "Manager version: $ROOT_VERSION"
+          echo "Manager commit: $ROOT_COMMIT"
           echo "Kernel version: $KREL"
           echo "AnyKernel filename: $AK3_FILENAME"
 
           {
+            echo "Root manager: $ROOT_LABEL"
             echo "Root manager version: $ROOT_VERSION"
+            echo "Root manager commit: $ROOT_COMMIT"
             echo "AnyKernel filename: $AK3_FILENAME"
           } >> out/dist/build-manifest.txt
+
 
       - name: Verify build manifest
         run: |
