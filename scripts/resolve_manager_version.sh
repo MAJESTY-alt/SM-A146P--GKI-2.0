@@ -3,30 +3,16 @@
 set -euo pipefail
 
 ROOT="${1:-.}"
-FLAVOR="${2:-next}"
+FLAVOR="${2:-finasu}"
 
 case "$FLAVOR" in
-    next)
-        SOURCE="$ROOT/kernel-6.6/KernelSU-Next"
-        LABEL="NEXT"
-        ;;
     sukisu)
         SOURCE="$ROOT/kernel-6.6/SukiSU-Nova"
-        LABEL="SUKISU"
+        LABEL="SUKISU-NOVA"
         ;;
     finasu)
         SOURCE="$ROOT/FinaSU"
         LABEL="FINASU"
-        ;;
-    kazesu)
-        SOURCE="$ROOT/kernel-6.6/KernelSU"
-        LABEL="KAZESU"
-        ;;
-    none)
-        echo "ROOT_LABEL=NONE"
-        echo "ROOT_VERSION=none"
-        echo "ROOT_COMMIT=none"
-        exit 0
         ;;
     *)
         echo "ERROR: Unknown root flavor: $FLAVOR" >&2
@@ -40,13 +26,12 @@ if [[ ! -d "$SOURCE/.git" ]]; then
 fi
 
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
-SHORT_COMMIT="$(git -C "$SOURCE" rev-parse --short=12 HEAD)"
 TAG="$(git -C "$SOURCE" describe --tags --exact-match HEAD 2>/dev/null || true)"
 
 if [[ -n "$TAG" ]]; then
     VERSION="$TAG"
 else
-    VERSION="commit-${SHORT_COMMIT}"
+    VERSION="untagged"
 fi
 
 echo "ROOT_LABEL=$LABEL"
