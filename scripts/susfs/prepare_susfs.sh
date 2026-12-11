@@ -37,7 +37,8 @@ if [ ! -d "$SUSFS_SRC/.git" ]; then
         --branch "$SUSFS_BRANCH" \
         "$SUSFS_REPO" "$SUSFS_SRC"
 else
-    git -C "$SUSFS_SRC" fetch --quiet origin "$SUSFS_BRANCH"
+    git -C "$SUSFS_SRC" fetch --quiet --unshallow origin "$SUSFS_BRANCH" \
+        || git -C "$SUSFS_SRC" fetch --quiet origin "$SUSFS_BRANCH"
 fi
 
 git -C "$SUSFS_SRC" checkout --quiet "$SUSFS_REF"
