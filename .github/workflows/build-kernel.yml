@@ -1,5 +1,5 @@
 
-name: Build kernel / KernelSU
+name: Build kernel / Root Manager
 
 on:
   workflow_dispatch:
@@ -7,8 +7,8 @@ on:
       ksu:
         description: "Select root flavor"
         type: choice
-        options: [next, finasu, sukisu, fina_sukisu, kazesu, all, none]
-        default: next
+        options: [finasu, sukisu, fina_sukisu]
+        default: finasu
         required: true
 
       performance_profile:
@@ -41,15 +41,11 @@ on:
         required: false
 
       ksu_ref:
-        description: "Tag or commit for SukiSU / KernelSU Next"
+        description: "SukiSU-Nova tag or commit (leave empty for build script default)"
         default: ""
 
       finasu_ref:
         description: "FinaSU tag or branch (leave empty for build script default)"
-        default: ""
-
-      kazesu_ref:
-        description: "Optional KazeSU tag or commit"
         default: ""
 
       localversion_suffix:
@@ -81,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ksu: ${{ fromJSON(inputs.ksu == 'fina_sukisu' && '["finasu","sukisu"]' || inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || format('["{0}"]', inputs.ksu || 'next')) }}
+        ksu: ${{ fromJSON(inputs.ksu == 'fina_sukisu' && '["finasu","sukisu"]' || format('["{0}"]', inputs.ksu || 'finasu')) }}
 
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -176,14 +172,12 @@ jobs:
             }
           ' "$PATCH"
 
-      - name: Resolve root manager version
+      - name: Inspect SUSFS patch
         if: ${{ !inputs.config_only }}
         shell: bash
         run: |
           set -euo pipefail
-
-          echo "Resolving manager metadata for: $KSU"
-
+          echo "Selected root flavor: $KSU"
           sed -n '1,100p' \
             out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch
 
@@ -191,7 +185,6 @@ jobs:
         env:
           KSU_REF: ${{ inputs.ksu_ref }}
           FINASU_REF: ${{ inputs.finasu_ref }}
-          KAZESU_REF: ${{ inputs.kazesu_ref }}
           SKIP_SUSFS: "0"
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
@@ -201,7 +194,6 @@ jobs:
 
           [ -n "$KSU_REF" ] || unset KSU_REF
           [ -n "$FINASU_REF" ] || unset FINASU_REF
-          [ -n "$KAZESU_REF" ] || unset KAZESU_REF
 
           export CLANG_DIR="$HOME/clang"
 
@@ -233,8 +225,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
-          echo "Resolving manager metadata for: $KSU"
 
           MANAGER_INFO="$(bash ./scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU")"
 
