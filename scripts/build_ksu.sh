@@ -1,7 +1,7 @@
 
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
-# Root flavors: KernelSU-Next, FinaSU, SukiSU-Nova, KazeSU, none.
+# Root flavors: FinaSU and SukiSU-Nova.
 
 set -euo pipefail
 
@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KERNEL_DIR="$ROOT/kernel-6.6"
 DM_DIR="$ROOT/kernel/kernel_device_modules-6.6"
 
-KSU="${KSU:-next}"
+KSU="${KSU:-finasu}"
 
 case "$KSU" in
     sukisu)
@@ -19,28 +19,14 @@ case "$KSU" in
         KSU_BRANCH="builtin-new"
         KSU_DIRNAME="SukiSU-Nova"
         ;;
-    next)
-        KSU_MODE="builtin"
-        KSU_REF="${KSU_REF:-v3.4.2}"
-        KSU_REPO="${KSU_REPO:-https://github.com/KernelSU-Next/KernelSU-Next.git}"
-        KSU_DIRNAME="KernelSU-Next"
-        ;;
     finasu)
         KSU_MODE="builtin"
         FINASU_REF="${FINASU_REF:-v1.8.2}"
         FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
         FINASU_DIRNAME="FinaSU"
         ;;
-    kazesu)
-        KSU_MODE="builtin"
-        KAZESU_REF="${KAZESU_REF:-6b9209f5d76b38c5f91ac28fa151c9736ec0da09}"
-        KSU_DIRNAME="KernelSU"
-        ;;
-    none)
-        KSU_MODE="none"
-        ;;
     *)
-        echo "KSU must be next, finasu, sukisu, kazesu or none" >&2
+        echo "KSU must be finasu or sukisu" >&2
         exit 1
         ;;
 esac
@@ -94,37 +80,25 @@ command -v ld.lld >/dev/null || die "ld.lld not found"
 log "Toolchain: $(clang --version | head -1)"
 log "Root flavor: KSU=$KSU MODE=$KSU_MODE"
 
-# --------------------------------------------------------- KSU source
+# --------------------------------------------------------- SukiSU source
 
 KSU_SRC=""
 
-fetch_ksu() {
+fetch_sukisu() {
     KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 
-    if [ "$KSU" = sukisu ]; then
-        if [ ! -d "$KSU_SRC/.git" ]; then
-            log "Cloning SukiSU-Nova branch $KSU_BRANCH"
-            git clone --quiet --single-branch \
-                --branch "$KSU_BRANCH" "$KSU_REPO" "$KSU_SRC"
-        else
-            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
-            git -C "$KSU_SRC" fetch --quiet origin "$KSU_BRANCH"
-        fi
-
-        git -C "$KSU_SRC" checkout --quiet -B "$KSU_BRANCH" "$KSU_REF"
+    if [ ! -d "$KSU_SRC/.git" ]; then
+        log "Cloning SukiSU-Nova branch $KSU_BRANCH"
+        git clone --quiet --single-branch \
+            --branch "$KSU_BRANCH" "$KSU_REPO" "$KSU_SRC"
     else
-        if [ ! -d "$KSU_SRC/.git" ]; then
-            log "Cloning $KSU_DIRNAME"
-            git clone --quiet "$KSU_REPO" "$KSU_SRC"
-        else
-            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
-        fi
-
-        git -C "$KSU_SRC" fetch --quiet --tags origin
-        git -C "$KSU_SRC" checkout --quiet "$KSU_REF"
+        git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
+        git -C "$KSU_SRC" fetch --quiet origin "$KSU_BRANCH"
     fi
 
-    log "$KSU_DIRNAME: $(git -C "$KSU_SRC" describe --tags --always)"
+    git -C "$KSU_SRC" checkout --quiet -B "$KSU_BRANCH" "$KSU_REF"
+
+    log "SukiSU-Nova: $(git -C "$KSU_SRC" describe --tags --always)"
 }
 
 # --------------------------------------------------------- hooks
@@ -171,6 +145,7 @@ setup_finasu() {
             --branch "$FINASU_REF" \
             "$FINASU_REPO" "$FINASU_SRC"
     else
+        git -C "$FINASU_SRC" remote set-url origin "$FINASU_REPO"
         git -C "$FINASU_SRC" fetch --quiet --tags origin
         git -C "$FINASU_SRC" checkout --quiet "$FINASU_REF"
     fi
@@ -191,62 +166,13 @@ setup_finasu() {
     )
 }
 
-# --------------------------------------------------------- KazeSU
-
-setup_kazesu() {
-    log "Setting up KazeSU from official GitHub repository"
-
-    remove_builtin
-
-    KAZESU_REPO="https://github.com/KazeSU/KazeSU.git"
-    KAZESU_SRC="$KERNEL_DIR/KernelSU"
-
-    if [ -d "$KAZESU_SRC/.git" ]; then
-        log "Updating existing KazeSU source"
-        git -C "$KAZESU_SRC" remote set-url origin "$KAZESU_REPO"
-        git -C "$KAZESU_SRC" fetch --quiet --tags origin
-    else
-        rm -rf "$KAZESU_SRC"
-        log "Cloning KazeSU from GitHub"
-        git clone --quiet "$KAZESU_REPO" "$KAZESU_SRC"
-    fi
-
-    if [ -n "$KAZESU_REF" ]; then
-        log "Checking out KazeSU ref: $KAZESU_REF"
-        git -C "$KAZESU_SRC" checkout --quiet "$KAZESU_REF"
-    else
-        LATEST_TAG=$(git -C "$KAZESU_SRC" tag --sort=-version:refname | head -n1)
-
-        if [ -n "$LATEST_TAG" ]; then
-            log "Using latest KazeSU tag: $LATEST_TAG"
-            git -C "$KAZESU_SRC" checkout --quiet "$LATEST_TAG"
-        else
-            log "No tags found; using the default GitHub branch"
-        fi
-    fi
-
-    [ -d "$KAZESU_SRC/kernel" ] || \
-        die "KazeSU kernel directory not found"
-
-    log "KazeSU version: $(git -C "$KAZESU_SRC" describe --tags --always)"
-
-    setup_builtin
-
-    log "KazeSU built-in integration completed"
-}
-
 # --------------------------------------------------------- select integration
 
 if [ "$KSU" = finasu ]; then
     setup_finasu
     KSU_SRC="$ROOT/$FINASU_DIRNAME"
-elif [ "$KSU" = kazesu ]; then
-    setup_kazesu
-    KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
-elif [ "$KSU" = none ]; then
-    remove_builtin
 else
-    fetch_ksu
+    fetch_sukisu
     setup_builtin
 fi
 
@@ -255,14 +181,7 @@ fi
 SUSFS_ENABLED=0
 
 if [ "${SKIP_SUSFS:-0}" != 1 ]; then
-    case "$KSU" in
-        finasu|sukisu)
-            SUSFS_ENABLED=1
-            ;;
-        next|kazesu)
-            log "SUSFS skipped for $KSU: this integration pass supports FinaSU and SukiSU-Nova only"
-            ;;
-    esac
+    SUSFS_ENABLED=1
 fi
 
 if [ "$SUSFS_ENABLED" = 1 ]; then
@@ -318,12 +237,6 @@ case "$KSU" in
     sukisu)
         FRAGMENTS+=("$ROOT/scripts/configs/sukisu.config")
         ;;
-    kazesu)
-        FRAGMENTS+=("$ROOT/scripts/configs/kazesu.configs")
-        ;;
-    next)
-        FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
-        ;;
 esac
 
 FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
@@ -365,7 +278,6 @@ check_cfg() {
 
 check_cfg MODVERSIONS y
 check_cfg KPROBES y
-
 check_cfg OVERLAY_FS y
 check_cfg TMPFS_XATTR y
 check_cfg TMPFS_POSIX_ACL y
@@ -385,6 +297,7 @@ case "$KSU" in
         ;;
     sukisu)
         check_cfg KSU y
+        check_cfg EXT4_FS y
         check_cfg SECURITY_DEFEX n
 
         if [ "$SUSFS_ENABLED" = 1 ]; then
@@ -392,19 +305,6 @@ case "$KSU" in
             check_cfg KSU_SUSFS_INLINE_HOOK y
             check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
-        ;;
-    kazesu)
-        check_cfg KSU y
-        check_cfg KPM y
-        check_cfg KALLSYMS_ALL y
-        check_cfg SECURITY_DEFEX n
-        ;;
-    none)
-        check_cfg KSU undef
-        ;;
-    *)
-        check_cfg KSU y
-        check_cfg SECURITY_DEFEX n
         ;;
 esac
 
