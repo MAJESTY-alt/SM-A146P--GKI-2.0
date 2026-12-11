@@ -138,10 +138,13 @@ cp "$SUSFS_SRC/kernel_patches/include/linux/susfs_def.h" \
    "$KERNEL_DIR/include/linux/susfs_def.h"
 echo "===== SUSFS namespace.c PATCH HUNK ====="
 awk '
-/^diff --git a\/fs\/namespace.c / { show=1 }
-show && /^diff --git / && $0 !~ /a\/fs\/namespace.c / { exit }
-show { print }
-' "$PATCH_FILE" | head -100
+  /^diff --git a\/fs\/namespace.c / { show=1 }
+  show {
+    print
+    count++
+    if (count >= 100) exit
+  }
+' "$PATCH_FILE"
 
 echo "===== NORMALIZED namespace.c ====="
 sed -n '1,75p' "$KERNEL_DIR/fs/namespace.c"
