@@ -1,13 +1,13 @@
 
 #!/usr/bin/env bash
-
 set -euo pipefail
 
 CONFIG_FILE="${1:-}"
 ROOT_FLAVOR="${2:-}"
+SUSFS_ENABLED="${3:-1}"
 
 if [[ -z "$CONFIG_FILE" || -z "$ROOT_FLAVOR" ]]; then
-    echo "Usage: $0 <kernel-config> <root-flavor>"
+    echo "Usage: $0 <kernel-config> <root-flavor> [susfs-enabled]"
     exit 1
 fi
 
@@ -42,15 +42,14 @@ check_config() {
 
 echo "Checking Galaxy A14 5G kernel configuration..."
 echo "Root flavor: $ROOT_FLAVOR"
+echo "SUSFS enabled: $SUSFS_ENABLED"
 
-# Shared kernel requirements
 check_config MODVERSIONS y
 check_config KPROBES y
 check_config OVERLAY_FS y
 check_config TMPFS_XATTR y
 check_config TMPFS_POSIX_ACL y
 
-# Root-flavor requirements
 case "$ROOT_FLAVOR" in
     kazesu)
         check_config KSU y
@@ -64,8 +63,24 @@ case "$ROOT_FLAVOR" in
         check_config EXT4_FS y
         check_config HEADERS_INSTALL y
         check_config SECURITY_DEFEX n
+
+        if [[ "$SUSFS_ENABLED" == "1" ]]; then
+            check_config KSU_SUSFS y
+            check_config KSU_SUSFS_PRIORITY_UID_FILTER y
+        fi
         ;;
-    sukisu|next)
+    sukisu)
+        check_config KSU y
+        check_config EXT4_FS y
+        check_config SECURITY_DEFEX n
+
+        if [[ "$SUSFS_ENABLED" == "1" ]]; then
+            check_config KSU_SUSFS y
+            check_config KSU_SUSFS_INLINE_HOOK y
+            check_config KSU_SUSFS_PRIORITY_UID_FILTER y
+        fi
+        ;;
+    next)
         check_config KSU y
         check_config SECURITY_DEFEX n
         ;;
