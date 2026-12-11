@@ -7,7 +7,7 @@ on:
       ksu:
         description: "Select root flavor"
         type: choice
-        options: [next, finasu, sukisu, kazesu, all, none]
+        options: [next, finasu, sukisu, finasu_sukisu, kazesu, all, none]
         default: next
         required: true
 
