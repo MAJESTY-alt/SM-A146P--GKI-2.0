@@ -14,6 +14,7 @@ SUSFS_REF="${SUSFS_REF:-f98f08223bbf469cc0a1542166383d253557fc32}"
 SUSFS_SRC="${SUSFS_SRC:-$ROOT/out/susfs4ksu}"
 
 PATCH_FILE="$SUSFS_SRC/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch"
+PATCH_COMPAT="$ROOT/out/50_add_susfs_samsung-compatible.patch"
 
 die() {
     echo "ERROR: $*" >&2
@@ -35,6 +36,7 @@ case "$KSU_FLAVOR" in
         grep -q 'extension/susfs.o' "$KSU_SRC/kernel/Kbuild" ||
             die "FinaSU SUSFS object entry missing"
         ;;
+
     sukisu)
         grep -q 'config KSU_SUSFS' "$KSU_SRC/kernel/Kconfig" ||
             die "Nova SUSFS Kconfig missing"
@@ -45,17 +47,20 @@ case "$KSU_FLAVOR" in
         grep -q 'susfs_init();' "$KSU_SRC/kernel/ksu.c" ||
             die "Nova SUSFS initialization missing"
 
-        grep -q 'CMD_SUSFS_ADD_SUS_PATH' "$KSU_SRC/kernel/supercall/supercall.c" ||
+        grep -q 'CMD_SUSFS_ADD_SUS_PATH' \
+            "$KSU_SRC/kernel/supercall/supercall.c" ||
             die "Nova SUSFS command handler missing"
 
-        grep -q 'CMD_SUSFS_SET_PRIORITY_UID_FILTER' "$KSU_SRC/kernel/supercall/supercall.c" ||
+        grep -q 'CMD_SUSFS_SET_PRIORITY_UID_FILTER' \
+            "$KSU_SRC/kernel/supercall/supercall.c" ||
             die "Nova priority UID command handler missing"
 
         grep -q 'extension/susfs_extension.c' "$KSU_SRC/kernel/ksu.c" ||
             die "Nova unity-build extension include missing"
         ;;
+
     *)
-        die "SUSFS integration is currently supported only for FinaSU and SukiSU-Nova"
+        die "SUSFS currently supports FinaSU and SukiSU-Nova only"
         ;;
 esac
 
@@ -89,19 +94,23 @@ git -C "$SUSFS_SRC" checkout --quiet "$SUSFS_REF"
 [ ! -e "$KERNEL_DIR/fs/susfs.c" ] ||
     die "fs/susfs.c already exists; refusing duplicate integration"
 
-echo "==> Normalizing Samsung kernel include context"
+echo "==> Preparing Samsung-compatible SUSFS patch"
 
-python3 - "$KERNEL_DIR" <<'PY'
+mkdir -p "$ROOT/out"
+
+python3 - "$KERNEL_DIR" "$PATCH_FILE" "$PATCH_COMPAT" <<'PY'
 from pathlib import Path
 import sys
 
 root = Path(sys.argv[1])
+patch_file = Path(sys.argv[2])
+compat_file = Path(sys.argv[3])
 
-# Keep Samsung's fslog.h block in its original position.
-# Do not move it above linux/syscalls.h.
+# Preserve Samsung's existing fslog.h block.
+# Only add the missing dma-buf include to proc/base.c.
 
-path = root / "fs/proc/base.c"
-data = path.read_text()
+base = root / "fs/proc/base.c"
+data = base.read_text()
 
 if "#include <linux/dma-buf.h>" not in data:
     anchor = "#include <linux/cpufreq_times.h>\n"
@@ -115,10 +124,109 @@ if "#include <linux/dma-buf.h>" not in data:
         1
     )
 
-path.write_text(data)
+base.write_text(data)
 
-print("Samsung include context preserved")
+# Manually apply the additions from SUSFS namespace hunk #1.
+# That hunk has incompatible context because Samsung added fslog.h.
+
+namespace = root / "fs/namespace.c"
+data = namespace.read_text()
+
+include_anchor = "#include <linux/mnt_idmapping.h>\n"
+
+include_addition = (
+    "#ifdef CONFIG_KSU_SUSFS\n"
+    "#include <linux/susfs_def.h>\n"
+    "#endif // #ifdef CONFIG_KSU_SUSFS\n"
+)
+
+if "#include <linux/susfs_def.h>" not in data:
+    if include_anchor not in data:
+        raise SystemExit("ERROR: namespace.c mnt_idmapping anchor missing")
+
+    data = data.replace(
+        include_anchor,
+        include_anchor + include_addition,
+        1
+    )
+
+trace_anchor = "#include <trace/hooks/fs.h>\n"
+
+mount_addition = (
+    "\n"
+    "#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n"
+    "extern bool susfs_is_current_ksu_domain(void);\n"
+    "extern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n"
+    "\n"
+    "#define CL_COPY_MNT_NS BIT(25) /* used by copy_mnt_ns() */\n"
+    "#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n"
+)
+
+if "CL_COPY_MNT_NS BIT(25)" not in data:
+    if trace_anchor not in data:
+        raise SystemExit("ERROR: namespace.c trace hook anchor missing")
+
+    data = data.replace(
+        trace_anchor,
+        trace_anchor + mount_addition,
+        1
+    )
+
+namespace.write_text(data)
+
+# Remove ONLY the first namespace hunk from the SUSFS patch.
+# Its changes have already been inserted above.
+# Keep all remaining namespace hunks and every other file patch.
+
+lines = patch_file.read_text().splitlines(keepends=True)
+
+diff_start = next(
+    (i for i, line in enumerate(lines)
+     if line.startswith("diff --git a/fs/namespace.c b/fs/namespace.c")),
+    None
+)
+
+if diff_start is None:
+    raise SystemExit("ERROR: namespace.c diff not found in SUSFS patch")
+
+first_hunk = next(
+    (i for i in range(diff_start + 1, len(lines))
+     if lines[i].startswith("@@ ")),
+    None
+)
+
+if first_hunk is None:
+    raise SystemExit("ERROR: first namespace hunk missing")
+
+second_hunk = next(
+    (i for i in range(first_hunk + 1, len(lines))
+     if lines[i].startswith("@@ ")),
+    None
+)
+
+if second_hunk is None:
+    raise SystemExit("ERROR: remaining namespace hunks missing")
+
+del lines[first_hunk:second_hunk]
+
+compat_file.write_text("".join(lines))
+
+print("Samsung fslog.h block preserved")
+print("SUSFS namespace include inserted")
+print("SUSFS mount declarations inserted")
+print("Incompatible namespace hunk #1 removed")
+print("Remaining SUSFS patch hunks preserved")
 PY
+
+echo "==> Checking SUSFS patch compatibility"
+
+if ! patch --dry-run --batch -p1 -d "$KERNEL_DIR" < "$PATCH_COMPAT"; then
+    die "Remaining SUSFS patch does not match this kernel source"
+fi
+
+echo "==> Applying SUSFS kernel patch"
+
+patch --batch -p1 -d "$KERNEL_DIR" < "$PATCH_COMPAT"
 
 echo "==> Copying SUSFS source files"
 
@@ -131,26 +239,16 @@ cp "$SUSFS_SRC/kernel_patches/include/linux/susfs.h" \
 cp "$SUSFS_SRC/kernel_patches/include/linux/susfs_def.h" \
    "$KERNEL_DIR/include/linux/susfs_def.h"
 
-# SUSFS v2.4.0 uses vmalloc()/vfree(); include the declaration explicitly.
 if ! grep -q '#include <linux/vmalloc.h>' "$KERNEL_DIR/fs/susfs.c"; then
     sed -i '1a #include <linux/vmalloc.h>' "$KERNEL_DIR/fs/susfs.c"
 fi
-
-echo "==> Checking kernel patch compatibility"
-
-if ! patch --dry-run --batch -p1 -d "$KERNEL_DIR" < "$PATCH_FILE"; then
-    die "SUSFS patch does not match this kernel source"
-fi
-
-echo "==> Applying SUSFS kernel patch"
-
-patch --batch -p1 -d "$KERNEL_DIR" < "$PATCH_FILE"
 
 grep -q 'susfs.o' "$KERNEL_DIR/fs/Makefile" ||
     die "SUSFS filesystem build entry missing"
 
 echo "SUSFS source revision: $(git -C "$SUSFS_SRC" rev-parse HEAD)"
 echo "SUSFS root flavor: $KSU_FLAVOR"
+
 echo "========================================"
 echo "SUSFS preparation completed successfully"
 echo "========================================"
