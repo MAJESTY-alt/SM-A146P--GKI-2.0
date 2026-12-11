@@ -238,9 +238,11 @@ fi
 # --------------------------------------------------------- SUSFS preparation
 
 if [ "$KSU" != none ] && [ "${SKIP_SUSFS:-0}" != 1 ]; then
-    FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
-    FRAGMENTS+=("$ROOT/scripts/configs/susfs-extra.config")
+    log "Preparing SUSFS"
+    bash "$ROOT/scripts/susfs/prepare_susfs.sh" \
+        "$KERNEL_DIR" "$KSU_SRC"
 fi
+
 # --------------------------------------------------------- build arguments
 
 MAKE_ARGS=(
@@ -294,6 +296,7 @@ FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
 
 if [ "$KSU" != none ] && [ "${SKIP_SUSFS:-0}" != 1 ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
+    FRAGMENTS+=("$ROOT/scripts/configs/susfs-extra.config")
 fi
 
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
@@ -305,6 +308,7 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
     -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
 
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+
 echo "==> Performance config verification"
 for cfg in CPU_FREQ_GOV_SCHEDUTIL CPU_FREQ_GOV_PERFORMANCE PSI UCLAMP_TASK UCLAMP_TASK_GROUP SCHEDSTATS; do
     "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" --state "$cfg"
