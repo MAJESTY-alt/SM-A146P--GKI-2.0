@@ -7,7 +7,7 @@ on:
       ksu:
         description: "Select root flavor"
         type: choice
-        options: [next, finasu, sukisu, finasu_sukisu, kazesu, all, none]
+        options: [next, finasu, sukisu, fina_sukisu, kazesu, all, none]
         default: next
         required: true
 
@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || format('["{0}"]', inputs.ksu || 'next')) }}
+        ksu: ${{ fromJSON(inputs.ksu == 'fina_sukisu' && '["finasu","sukisu"]' || inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || format('["{0}"]', inputs.ksu || 'next')) }}
 
     runs-on: ubuntu-24.04
     timeout-minutes: 180
