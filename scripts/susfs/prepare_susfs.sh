@@ -97,24 +97,8 @@ import sys
 
 root = Path(sys.argv[1])
 
-path = root / "fs/namespace.c"
-data = path.read_text()
-
-block = (
-    "#ifdef CONFIG_PROC_STLOG\n"
-    "#include <linux/fslog.h>\n"
-    "#endif\n"
-)
-
-data = data.replace(block, "")
-
-anchor = "#include <linux/syscalls.h>\n"
-
-if anchor not in data:
-    raise SystemExit("ERROR: namespace.c syscalls include missing")
-
-data = data.replace(anchor, block + "\n" + anchor, 1)
-path.write_text(data)
+# Keep Samsung's fslog.h block in its original position.
+# Do not move it above linux/syscalls.h.
 
 path = root / "fs/proc/base.c"
 data = path.read_text()
@@ -133,9 +117,7 @@ if "#include <linux/dma-buf.h>" not in data:
 
 path.write_text(data)
 
-print("Samsung include context normalized")
-PY
-
+print("Samsung include context preserved")
 echo "==> Copying SUSFS source files"
 
 cp "$SUSFS_SRC/kernel_patches/fs/susfs.c" \
