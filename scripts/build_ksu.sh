@@ -1,7 +1,7 @@
 
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
-# Root flavors: FinaSU and SukiSU-Nova.
+# FinaSU and SukiSU-Nova only
 
 set -euo pipefail
 
@@ -11,20 +11,15 @@ DM_DIR="$ROOT/kernel/kernel_device_modules-6.6"
 
 KSU="${KSU:-finasu}"
 
+FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
+FINASU_REF="${FINASU_REF:-}"
+
+KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
+KSU_BRANCH="${KSU_BRANCH:-builtin-new}"
+KSU_REF="${KSU_REF:-}"
+
 case "$KSU" in
-    sukisu)
-        KSU_MODE="builtin"
-        KSU_REF="${KSU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}"
-        KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
-        KSU_BRANCH="builtin-new"
-        KSU_DIRNAME="SukiSU-Nova"
-        ;;
-    finasu)
-        KSU_MODE="builtin"
-        FINASU_REF="${FINASU_REF:-v1.8.2}"
-        FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
-        FINASU_DIRNAME="FinaSU"
-        ;;
+    finasu|sukisu) ;;
     *)
         echo "KSU must be finasu or sukisu" >&2
         exit 1
@@ -49,7 +44,25 @@ die() {
     exit 1
 }
 
-# --------------------------------------------------------- kernel branding
+latest_finasu_tag() {
+    local tag
+
+    tag="$(
+        git -C "$FINASU_SRC" for-each-ref \
+            --sort=-version:refname \
+            --format='%(refname:short)' refs/tags |
+        grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
+        head -n 1 || true
+    )"
+
+    [ -n "$tag" ] || die "No stable FinaSU release tag found."
+
+    printf '%s\n' "$tag"
+}
+
+# ---------------------------------------------------------
+# Kernel branding
+# ---------------------------------------------------------
 
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD)"
 
@@ -63,14 +76,15 @@ LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-MAJESTY}"
 
 KERNEL_LOCALVERSION="-android15-8-g${KERNEL_COMMIT}${KERNEL_DIRTY}-${LOCALVERSION_SUFFIX}"
 
-log "Kernel source commit: $KERNEL_COMMIT"
-log "Kernel source status: ${KERNEL_DIRTY:-clean}"
+log "Kernel commit: $KERNEL_COMMIT"
 log "Kernel release suffix: $KERNEL_LOCALVERSION"
 
-# --------------------------------------------------------- toolchain
+# ---------------------------------------------------------
+# Toolchain
+# ---------------------------------------------------------
 
 if [ -n "$CLANG_DIR" ]; then
-    [ -x "$CLANG_DIR/bin/clang" ] || die "No clang found in $CLANG_DIR/bin"
+    [ -x "$CLANG_DIR/bin/clang" ] || die "Clang not found"
     export PATH="$CLANG_DIR/bin:$PATH"
 fi
 
@@ -78,30 +92,84 @@ command -v clang >/dev/null || die "clang not found"
 command -v ld.lld >/dev/null || die "ld.lld not found"
 
 log "Toolchain: $(clang --version | head -1)"
-log "Root flavor: KSU=$KSU MODE=$KSU_MODE"
+log "Root flavor: $KSU"
 
-# --------------------------------------------------------- SukiSU source
+# ---------------------------------------------------------
+# Source directories
+# ---------------------------------------------------------
 
+FINASU_SRC="$ROOT/FinaSU"
 KSU_SRC=""
 
-fetch_sukisu() {
-    KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
+# ---------------------------------------------------------
+# Automatic FinaSU update
+# ---------------------------------------------------------
 
-    if [ ! -d "$KSU_SRC/.git" ]; then
-        log "Cloning SukiSU-Nova branch $KSU_BRANCH"
-        git clone --quiet --single-branch \
-            --branch "$KSU_BRANCH" "$KSU_REPO" "$KSU_SRC"
+fetch_finasu() {
+    log "Fetching FinaSU repository"
+
+    if [ ! -d "$FINASU_SRC/.git" ]; then
+        git clone "$FINASU_REPO" "$FINASU_SRC"
     else
-        git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
-        git -C "$KSU_SRC" fetch --quiet origin "$KSU_BRANCH"
+        git -C "$FINASU_SRC" remote set-url origin "$FINASU_REPO"
     fi
 
-    git -C "$KSU_SRC" checkout --quiet -B "$KSU_BRANCH" "$KSU_REF"
+    git -C "$FINASU_SRC" fetch --quiet --force --tags origin
 
-    log "SukiSU-Nova: $(git -C "$KSU_SRC" describe --tags --always)"
+    local selected_ref
+
+    if [ -n "$FINASU_REF" ]; then
+        selected_ref="$FINASU_REF"
+        log "Using manually selected FinaSU ref: $selected_ref"
+    else
+        selected_ref="$(latest_finasu_tag)"
+        log "Latest stable FinaSU release: $selected_ref"
+    fi
+
+    git -C "$FINASU_SRC" checkout --quiet --detach "$selected_ref"
+
+    [ -f "$FINASU_SRC/kernel/setup.sh" ] ||
+        die "FinaSU kernel/setup.sh not found"
+
+    KSU_SRC="$FINASU_SRC"
+
+    log "FinaSU commit: $(git -C "$FINASU_SRC" rev-parse --short=12 HEAD)"
 }
 
-# --------------------------------------------------------- hooks
+# ---------------------------------------------------------
+# Automatic SukiSU-Nova update
+# ---------------------------------------------------------
+
+fetch_sukisu() {
+    KSU_SRC="$KERNEL_DIR/SukiSU-Nova"
+
+    log "Fetching SukiSU-Nova branch: $KSU_BRANCH"
+
+    if [ ! -d "$KSU_SRC/.git" ]; then
+        git clone --quiet --single-branch \
+            --branch "$KSU_BRANCH" \
+            "$KSU_REPO" "$KSU_SRC"
+    else
+        git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
+    fi
+
+    git -C "$KSU_SRC" fetch --quiet origin \
+        "+refs/heads/$KSU_BRANCH:refs/remotes/origin/$KSU_BRANCH"
+
+    if [ -n "$KSU_REF" ]; then
+        log "Using manually selected SukiSU ref: $KSU_REF"
+        git -C "$KSU_SRC" checkout --quiet --detach "$KSU_REF"
+    else
+        git -C "$KSU_SRC" checkout --quiet -B \
+            "$KSU_BRANCH" "refs/remotes/origin/$KSU_BRANCH"
+    fi
+
+    log "SukiSU-Nova commit: $(git -C "$KSU_SRC" rev-parse --short=12 HEAD)"
+}
+
+# ---------------------------------------------------------
+# Kernel integration hooks
+# ---------------------------------------------------------
 
 restore_hooks() {
     sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' \
@@ -117,7 +185,7 @@ remove_builtin() {
 }
 
 setup_builtin() {
-    ln -sfn "../$KSU_DIRNAME/kernel" \
+    ln -sfn "../SukiSU-Nova/kernel" \
         "$KERNEL_DIR/drivers/kernelsu"
 
     trap restore_hooks EXIT
@@ -131,33 +199,16 @@ setup_builtin() {
         "$KERNEL_DIR/drivers/Kconfig"
 }
 
-# --------------------------------------------------------- FinaSU
+# ---------------------------------------------------------
+# FinaSU integration
+# ---------------------------------------------------------
 
 setup_finasu() {
-    FINASU_SRC="$ROOT/$FINASU_DIRNAME"
-
     remove_builtin
-
-    if [ ! -d "$FINASU_SRC/.git" ]; then
-        log "Cloning FinaSU $FINASU_REF"
-
-        git clone --quiet --depth=1 \
-            --branch "$FINASU_REF" \
-            "$FINASU_REPO" "$FINASU_SRC"
-    else
-        git -C "$FINASU_SRC" remote set-url origin "$FINASU_REPO"
-        git -C "$FINASU_SRC" fetch --quiet --tags origin
-        git -C "$FINASU_SRC" checkout --quiet "$FINASU_REF"
-    fi
-
-    [ -f "$FINASU_SRC/kernel/setup.sh" ] || \
-        die "FinaSU kernel/setup.sh not found"
-
-    log "FinaSU source: $(git -C "$FINASU_SRC" describe --tags --always)"
 
     trap restore_hooks EXIT
 
-    log "Running official FinaSU kernel setup"
+    log "Running FinaSU kernel setup"
 
     (
         cd "$KERNEL_DIR"
@@ -166,17 +217,21 @@ setup_finasu() {
     )
 }
 
-# --------------------------------------------------------- select integration
+# ---------------------------------------------------------
+# Select root integration
+# ---------------------------------------------------------
 
 if [ "$KSU" = finasu ]; then
+    fetch_finasu
     setup_finasu
-    KSU_SRC="$ROOT/$FINASU_DIRNAME"
 else
     fetch_sukisu
     setup_builtin
 fi
 
-# --------------------------------------------------------- SUSFS preparation
+# ---------------------------------------------------------
+# SUSFS
+# ---------------------------------------------------------
 
 SUSFS_ENABLED=0
 
@@ -191,7 +246,9 @@ if [ "$SUSFS_ENABLED" = 1 ]; then
         "$KERNEL_DIR" "$KSU_SRC" "$KSU"
 fi
 
-# --------------------------------------------------------- build arguments
+# ---------------------------------------------------------
+# Build arguments
+# ---------------------------------------------------------
 
 MAKE_ARGS=(
     -C "$KERNEL_DIR"
@@ -220,7 +277,9 @@ export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-a14xm}"
 
 mkdir -p "$BUILD_OBJ" "$DIST"
 
-# --------------------------------------------------------- configuration
+# ---------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------
 
 FRAGMENTS=(
     "$KERNEL_DIR/arch/arm64/configs/gki_defconfig"
@@ -261,7 +320,7 @@ for cfg in CPU_FREQ_GOV_SCHEDUTIL CPU_FREQ_GOV_PERFORMANCE PSI UCLAMP_TASK UCLAM
     "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" --state "$cfg"
 done
 
-echo "==> Validating kernel configuration..."
+echo "==> Validating kernel configuration"
 
 bash "$ROOT/scripts/check_kernel_config.sh" \
     "$BUILD_OBJ/.config" "$KSU" "$SUSFS_ENABLED"
@@ -314,7 +373,9 @@ if [ "${CONFIG_ONLY:-0}" = 1 ]; then
     exit 0
 fi
 
-# --------------------------------------------------------- kernel build
+# ---------------------------------------------------------
+# Kernel build
+# ---------------------------------------------------------
 
 log "Building Image with $JOBS jobs"
 
@@ -333,7 +394,9 @@ fi
 RELEASE=$(cat "$BUILD_OBJ/include/config/kernel.release")
 echo "$RELEASE" > "$DIST/kernel.release"
 
-# --------------------------------------------------------- build manifest
+# ---------------------------------------------------------
+# Build manifest
+# ---------------------------------------------------------
 
 get_revision() {
     local dir="$1"
@@ -356,10 +419,11 @@ get_revision() {
     echo "Kernel release: $RELEASE"
     echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
     echo "Device modules revision: $(get_revision "$DM_DIR")"
+    echo "Root manager source revision: $(get_revision "$KSU_SRC")"
     echo "Compiler: $(clang --version | head -n1)"
     echo "Build date UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "Config SHA256:"
     sha256sum "$BUILD_OBJ/.config"
 } > "$DIST/build-manifest.txt"
 
-log "Build manifest generated: $DIST/build-manifest.txt"
+log "Build manifest generated"
