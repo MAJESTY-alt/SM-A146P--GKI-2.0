@@ -51,12 +51,6 @@ check_config TMPFS_XATTR y
 check_config TMPFS_POSIX_ACL y
 
 case "$ROOT_FLAVOR" in
-    kazesu)
-        check_config KSU y
-        check_config KPM y
-        check_config KALLSYMS_ALL y
-        check_config SECURITY_DEFEX n
-        ;;
     finasu)
         check_config KSU y
         check_config KALLSYMS_ALL y
@@ -79,13 +73,6 @@ case "$ROOT_FLAVOR" in
             check_config KSU_SUSFS_INLINE_HOOK y
             check_config KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
-        ;;
-    next)
-        check_config KSU y
-        check_config SECURITY_DEFEX n
-        ;;
-    none)
-        check_config KSU undef
         ;;
     *)
         echo "ERROR: Unknown root flavor: $ROOT_FLAVOR"
