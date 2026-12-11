@@ -118,6 +118,8 @@ if "#include <linux/dma-buf.h>" not in data:
 path.write_text(data)
 
 print("Samsung include context preserved")
+PY
+
 echo "==> Copying SUSFS source files"
 
 cp "$SUSFS_SRC/kernel_patches/fs/susfs.c" \
