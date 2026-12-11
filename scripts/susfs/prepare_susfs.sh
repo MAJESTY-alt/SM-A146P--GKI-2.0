@@ -58,6 +58,53 @@ git -C "$SUSFS_SRC" checkout --quiet "$SUSFS_REF"
 [ ! -e "$KERNEL_DIR/fs/susfs.c" ] ||
     die "fs/susfs.c already exists; refusing duplicate integration"
 
+echo "==> Normalizing Samsung kernel include context"
+
+python3 - "$KERNEL_DIR" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+
+# namespace.c: relocate Samsung's conditional include block
+# so the SUSFS patch context remains contiguous.
+path = root / "fs/namespace.c"
+data = path.read_text()
+
+block = (
+    "#ifdef CONFIG_PROC_STLOG\n"
+    "#include <linux/fslog.h>\n"
+    "#endif\n"
+)
+
+if block in data:
+    data = data.replace(block, "", 1)
+    anchor = "#include <linux/fs_context.h>\n"
+    if anchor not in data:
+        raise SystemExit("ERROR: namespace.c anchor missing")
+    data = data.replace(anchor, block + anchor, 1)
+
+path.write_text(data)
+
+# base.c: restore the include expected by the SUSFS patch.
+path = root / "fs/proc/base.c"
+data = path.read_text()
+
+if "#include <linux/dma-buf.h>" not in data:
+    anchor = "#include <linux/cpufreq_times.h>\n"
+    if anchor not in data:
+        raise SystemExit("ERROR: base.c cpufreq include missing")
+    data = data.replace(
+        anchor,
+        anchor + "#include <linux/dma-buf.h>\n",
+        1
+    )
+
+path.write_text(data)
+
+print("Samsung include context normalized")
+PY
+
 cp "$SUSFS_SRC/kernel_patches/fs/susfs.c" \
    "$KERNEL_DIR/fs/susfs.c"
 
