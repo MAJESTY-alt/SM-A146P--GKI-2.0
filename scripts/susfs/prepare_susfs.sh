@@ -21,9 +21,14 @@ die() {
 
 echo "==> Preparing SUSFS for Android 15 / Linux 6.6"
 
-[ -d "$KERNEL_DIR/fs" ] || die "Kernel fs directory missing"
-[ -d "$KERNEL_DIR/include/linux" ] || die "Kernel headers missing"
-[ -d "$KSU_SRC/kernel" ] || die "KernelSU source missing"
+[ -d "$KERNEL_DIR/fs" ] ||
+    die "Kernel fs directory missing"
+
+[ -d "$KERNEL_DIR/include/linux" ] ||
+    die "Kernel headers missing"
+
+[ -d "$KSU_SRC/kernel" ] ||
+    die "KernelSU source missing"
 
 grep -q 'config KSU_SUSFS' "$KSU_SRC/kernel/Kconfig" ||
     die "Selected KernelSU source has no SUSFS Kconfig"
@@ -31,8 +36,11 @@ grep -q 'config KSU_SUSFS' "$KSU_SRC/kernel/Kconfig" ||
 grep -q 'fs/susfs.c' "$KSU_SRC/kernel/Kbuild" ||
     die "Selected KernelSU source does not expect fs/susfs.c"
 
+echo "==> Fetching SUSFS source"
+
 if [ ! -d "$SUSFS_SRC/.git" ]; then
     mkdir -p "$(dirname "$SUSFS_SRC")"
+
     git clone --quiet --single-branch \
         --branch "$SUSFS_BRANCH" \
         "$SUSFS_REPO" "$SUSFS_SRC"
@@ -66,8 +74,7 @@ import sys
 
 root = Path(sys.argv[1])
 
-# namespace.c: relocate Samsung's conditional include block
-# so the SUSFS patch context remains contiguous.
+# Fix namespace.c Samsung vendor include placement.
 path = root / "fs/namespace.c"
 data = path.read_text()
 
@@ -77,23 +84,37 @@ block = (
     "#endif\n"
 )
 
-if block in data:
-    data = data.replace(block, "", 1)
-    anchor = "#include <linux/fs_context.h>\n"
-    if anchor not in data:
-        raise SystemExit("ERROR: namespace.c anchor missing")
-    data = data.replace(anchor, block + anchor, 1)
+# Remove the original vendor block wherever it currently exists.
+data = data.replace(block, "", 1)
+
+# Put it before the SUSFS patch's include context.
+anchor = "#include <linux/syscalls.h>\n"
+
+if anchor not in data:
+    raise SystemExit(
+        "ERROR: namespace.c syscalls include missing"
+    )
+
+data = data.replace(
+    anchor,
+    block + "\n" + anchor,
+    1
+)
 
 path.write_text(data)
 
-# base.c: restore the include expected by the SUSFS patch.
+# Ensure base.c contains the include expected by SUSFS.
 path = root / "fs/proc/base.c"
 data = path.read_text()
 
 if "#include <linux/dma-buf.h>" not in data:
     anchor = "#include <linux/cpufreq_times.h>\n"
+
     if anchor not in data:
-        raise SystemExit("ERROR: base.c cpufreq include missing")
+        raise SystemExit(
+            "ERROR: base.c cpufreq include missing"
+        )
+
     data = data.replace(
         anchor,
         anchor + "#include <linux/dma-buf.h>\n",
@@ -104,6 +125,8 @@ path.write_text(data)
 
 print("Samsung include context normalized")
 PY
+
+echo "==> Copying SUSFS source files"
 
 cp "$SUSFS_SRC/kernel_patches/fs/susfs.c" \
    "$KERNEL_DIR/fs/susfs.c"
@@ -116,8 +139,11 @@ cp "$SUSFS_SRC/kernel_patches/include/linux/susfs_def.h" \
 
 echo "==> Checking kernel patch compatibility"
 
-patch --dry-run -p1 -d "$KERNEL_DIR" < "$PATCH_FILE" ||
+if ! patch --dry-run -p1 -d "$KERNEL_DIR" < "$PATCH_FILE"; then
     die "SUSFS patch does not match this kernel source"
+fi
+
+echo "==> Applying SUSFS kernel patch"
 
 patch --batch -p1 -d "$KERNEL_DIR" < "$PATCH_FILE"
 
@@ -125,4 +151,7 @@ grep -q 'CONFIG_KSU_SUSFS' "$KERNEL_DIR/fs/Makefile" ||
     die "SUSFS filesystem build entry missing"
 
 echo "SUSFS source revision: $(git -C "$SUSFS_SRC" rev-parse --short HEAD)"
-echo "SUSFS source files copied and kernel patch applied"
+
+echo "========================================"
+echo "SUSFS preparation completed successfully"
+echo "========================================"
