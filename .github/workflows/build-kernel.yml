@@ -123,11 +123,67 @@ jobs:
           tar xzf clang.tgz -C ~/clang
           rm clang.tgz
    
+      
       - name: Download and inspect SUSFS patch
+        shell: bash
         run: |
-          git clone --depth=1 --branch gki-android15-6.6 \
+          set -euo pipefail
+
+          mkdir -p out
+          rm -rf out/susfs4ksu
+
+          git clone --depth=1 \
+            --branch gki-android15-6.6 \
             https://gitlab.com/simonpunk/susfs4ksu.git \
             out/susfs4ksu
+
+          PATCH="out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch"
+
+          if [ ! -f "$PATCH" ]; then
+            echo "ERROR: SUSFS patch not found"
+            exit 1
+          fi
+
+          echo "========================================"
+          echo "FIRST 100 LINES"
+          echo "========================================"
+          sed -n '1,100p' "$PATCH"
+
+          echo "========================================"
+          echo "NAMESPACE.C PATCH"
+          echo "========================================"
+          awk '
+            index($0, "diff --git a/fs/namespace.c ") == 1 {
+              show=1
+            }
+            show {
+              print
+              count++
+              if (count >= 100) exit
+            }
+          ' "$PATCH"
+
+          echo "========================================"
+          echo "PROC/BASE.C PATCH"
+          echo "========================================"
+          awk '
+            index($0, "diff --git a/fs/proc/base.c ") == 1 {
+              show=1
+            }
+            show {
+              print
+              count++
+              if (count >= 100) exit
+            }
+          ' "$PATCH"
+
+      - name: Resolve root manager version
+        if: ${{ !inputs.config_only }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Resolving manager metadata for: $KSU"
 
           sed -n '1,100p' \
             out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch
