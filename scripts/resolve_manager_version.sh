@@ -1,5 +1,6 @@
 
 #!/usr/bin/env bash
+
 set -euo pipefail
 
 ROOT="${1:-.}"
@@ -26,12 +27,15 @@ if [[ ! -d "$SOURCE/.git" ]]; then
 fi
 
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
-TAG="$(git -C "$SOURCE" describe --tags --exact-match HEAD 2>/dev/null || true)"
+SHORT_COMMIT="$(git -C "$SOURCE" rev-parse --short=12 HEAD)"
+
+TAG="$(git -C "$SOURCE" describe \
+    --tags --exact-match HEAD 2>/dev/null || true)"
 
 if [[ -n "$TAG" ]]; then
     VERSION="$TAG"
 else
-    VERSION="untagged"
+    VERSION="commit-${SHORT_COMMIT}"
 fi
 
 echo "ROOT_LABEL=$LABEL"
