@@ -224,8 +224,10 @@ setup_kazesu() {
 
 if [ "$KSU" = finasu ]; then
     setup_finasu
+    KSU_SRC="$ROOT/$FINASU_DIRNAME"
 elif [ "$KSU" = kazesu ]; then
     setup_kazesu
+    KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 elif [ "$KSU" = none ]; then
     remove_builtin
 else
@@ -233,6 +235,14 @@ else
     setup_builtin
 fi
 
+# --------------------------------------------------------- SUSFS preparation
+
+if [ "$KSU" != none ]; then
+    log "Preparing SUSFS"
+
+    bash "$ROOT/scripts/susfs/prepare_susfs.sh" \
+        "$KERNEL_DIR" "$KSU_SRC"
+fi
 # --------------------------------------------------------- build arguments
 
 MAKE_ARGS=(
@@ -283,6 +293,10 @@ fi
 
 # Mountify filesystem configuration for all root flavors
 FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
+
+if [ "$KSU" != none ]; then
+    FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
+fi
 
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
 
