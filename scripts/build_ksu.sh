@@ -1,7 +1,7 @@
 
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
-# Root flavors: KernelSU-Next, FinaSU, SukiSU Ultra, KazeSU, none.
+# Root flavors: KernelSU-Next, FinaSU, SukiSU-Nova, KazeSU, none.
 
 set -euo pipefail
 
@@ -14,9 +14,10 @@ KSU="${KSU:-next}"
 case "$KSU" in
     sukisu)
         KSU_MODE="builtin"
-        KSU_REF="${KSU_REF:-v3.0.0}"
-        KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Ultra/SukiSU-Ultra.git}"
-        KSU_DIRNAME="SukiSU-Ultra"
+        KSU_REF="${KSU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}"
+        KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
+        KSU_BRANCH="builtin-new"
+        KSU_DIRNAME="SukiSU-Nova"
         ;;
     next)
         KSU_MODE="builtin"
@@ -63,7 +64,6 @@ die() {
 }
 
 # --------------------------------------------------------- kernel branding
-# Capture source revision BEFORE root integration modifies kernel files.
 
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD)"
 
@@ -101,13 +101,28 @@ KSU_SRC=""
 fetch_ksu() {
     KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 
-    if [ ! -d "$KSU_SRC/.git" ]; then
-        log "Cloning $KSU_DIRNAME"
-        git clone --quiet "$KSU_REPO" "$KSU_SRC"
-    fi
+    if [ "$KSU" = sukisu ]; then
+        if [ ! -d "$KSU_SRC/.git" ]; then
+            log "Cloning SukiSU-Nova branch $KSU_BRANCH"
+            git clone --quiet --single-branch \
+                --branch "$KSU_BRANCH" "$KSU_REPO" "$KSU_SRC"
+        else
+            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
+            git -C "$KSU_SRC" fetch --quiet origin "$KSU_BRANCH"
+        fi
 
-    git -C "$KSU_SRC" fetch --quiet --tags origin
-    git -C "$KSU_SRC" checkout --quiet "$KSU_REF"
+        git -C "$KSU_SRC" checkout --quiet -B "$KSU_BRANCH" "$KSU_REF"
+    else
+        if [ ! -d "$KSU_SRC/.git" ]; then
+            log "Cloning $KSU_DIRNAME"
+            git clone --quiet "$KSU_REPO" "$KSU_SRC"
+        else
+            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
+        fi
+
+        git -C "$KSU_SRC" fetch --quiet --tags origin
+        git -C "$KSU_SRC" checkout --quiet "$KSU_REF"
+    fi
 
     log "$KSU_DIRNAME: $(git -C "$KSU_SRC" describe --tags --always)"
 }
@@ -237,10 +252,24 @@ fi
 
 # --------------------------------------------------------- SUSFS preparation
 
-if [ "$KSU" != none ] && [ "${SKIP_SUSFS:-0}" != 1 ]; then
-    log "Preparing SUSFS"
+SUSFS_ENABLED=0
+
+if [ "${SKIP_SUSFS:-0}" != 1 ]; then
+    case "$KSU" in
+        finasu|sukisu)
+            SUSFS_ENABLED=1
+            ;;
+        next|kazesu)
+            log "SUSFS skipped for $KSU: this integration pass supports FinaSU and SukiSU-Nova only"
+            ;;
+    esac
+fi
+
+if [ "$SUSFS_ENABLED" = 1 ]; then
+    log "Preparing SUSFS for $KSU"
+
     bash "$ROOT/scripts/susfs/prepare_susfs.sh" \
-        "$KERNEL_DIR" "$KSU_SRC"
+        "$KERNEL_DIR" "$KSU_SRC" "$KSU"
 fi
 
 # --------------------------------------------------------- build arguments
@@ -258,7 +287,6 @@ MAKE_ARGS=(
     -j"$JOBS"
 )
 
-# Official FinaSU Manager signature.
 if [ "$KSU" = finasu ]; then
     MAKE_ARGS+=(
         KSU_REQUIRE_PREINIT=1
@@ -283,20 +311,25 @@ FRAGMENTS=(
     "$DM_DIR/kernel/configs/S96901AA1_debug.config"
 )
 
-if [ "$KSU" = finasu ]; then
-    FRAGMENTS+=("$ROOT/scripts/configs/finasu.config")
-elif [ "$KSU" = kazesu ]; then
-    FRAGMENTS+=("$ROOT/scripts/configs/kazesu.configs")
-elif [ "$KSU" != none ]; then
-    FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
-fi
+case "$KSU" in
+    finasu)
+        FRAGMENTS+=("$ROOT/scripts/configs/finasu.config")
+        ;;
+    sukisu)
+        FRAGMENTS+=("$ROOT/scripts/configs/sukisu.config")
+        ;;
+    kazesu)
+        FRAGMENTS+=("$ROOT/scripts/configs/kazesu.configs")
+        ;;
+    next)
+        FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
+        ;;
+esac
 
-# Mountify filesystem configuration for all root flavors
 FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
 
-if [ "$KSU" != none ] && [ "${SKIP_SUSFS:-0}" != 1 ]; then
+if [ "$SUSFS_ENABLED" = 1 ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
-    FRAGMENTS+=("$ROOT/scripts/configs/susfs-extra.config")
 fi
 
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
@@ -310,12 +343,15 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
 
 echo "==> Performance config verification"
+
 for cfg in CPU_FREQ_GOV_SCHEDUTIL CPU_FREQ_GOV_PERFORMANCE PSI UCLAMP_TASK UCLAMP_TASK_GROUP SCHEDSTATS; do
     "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" --state "$cfg"
 done
 
 echo "==> Validating kernel configuration..."
-bash "$ROOT/scripts/check_kernel_config.sh" "$BUILD_OBJ/.config" "$KSU"
+
+bash "$ROOT/scripts/check_kernel_config.sh" \
+    "$BUILD_OBJ/.config" "$KSU" "$SUSFS_ENABLED"
 
 check_cfg() {
     local got
@@ -330,7 +366,6 @@ check_cfg() {
 check_cfg MODVERSIONS y
 check_cfg KPROBES y
 
-# Verify Mountify-related kernel options
 check_cfg OVERLAY_FS y
 check_cfg TMPFS_XATTR y
 check_cfg TMPFS_POSIX_ACL y
@@ -342,6 +377,21 @@ case "$KSU" in
         check_cfg EXT4_FS y
         check_cfg HEADERS_INSTALL y
         check_cfg SECURITY_DEFEX n
+
+        if [ "$SUSFS_ENABLED" = 1 ]; then
+            check_cfg KSU_SUSFS y
+            check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
+        fi
+        ;;
+    sukisu)
+        check_cfg KSU y
+        check_cfg SECURITY_DEFEX n
+
+        if [ "$SUSFS_ENABLED" = 1 ]; then
+            check_cfg KSU_SUSFS y
+            check_cfg KSU_SUSFS_INLINE_HOOK y
+            check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
+        fi
         ;;
     kazesu)
         check_cfg KSU y
@@ -383,9 +433,7 @@ fi
 RELEASE=$(cat "$BUILD_OBJ/include/config/kernel.release")
 echo "$RELEASE" > "$DIST/kernel.release"
 
-# ---------------------------------------------------------
-# Build provenance manifest
-# ---------------------------------------------------------
+# --------------------------------------------------------- build manifest
 
 get_revision() {
     local dir="$1"
@@ -404,6 +452,7 @@ get_revision() {
     echo "Android target: 15"
     echo "Kernel target: 6.6"
     echo "Root flavor: $KSU"
+    echo "SUSFS enabled: $SUSFS_ENABLED"
     echo "Kernel release: $RELEASE"
     echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
     echo "Device modules revision: $(get_revision "$DM_DIR")"
