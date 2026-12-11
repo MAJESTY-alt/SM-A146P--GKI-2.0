@@ -1,9 +1,5 @@
 
 #!/usr/bin/env bash
-# MAJESTY - Root manager build metadata resolver
-# Reports the exact manager source revision used by the build.
-# Does not change or update the checked-out source.
-
 set -euo pipefail
 
 ROOT="${1:-.}"
@@ -15,7 +11,7 @@ case "$FLAVOR" in
         LABEL="NEXT"
         ;;
     sukisu)
-        SOURCE="$ROOT/kernel-6.6/SukiSU-Ultra"
+        SOURCE="$ROOT/kernel-6.6/SukiSU-Nova"
         LABEL="SUKISU"
         ;;
     finasu)
@@ -56,7 +52,3 @@ fi
 echo "ROOT_LABEL=$LABEL"
 echo "ROOT_VERSION=$VERSION"
 echo "ROOT_COMMIT=$COMMIT"
-
-echo "Manager: $LABEL"
-echo "Version: $VERSION"
-echo "Commit: $COMMIT"
