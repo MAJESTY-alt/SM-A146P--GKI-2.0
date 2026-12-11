@@ -19,7 +19,7 @@ on:
         required: true
 
       config_only:
-        description: "Generate config only (skip SUSFS and kernel compilation)"
+        description: "Generate config only (skip kernel compilation)"
         type: boolean
         default: true
         required: true
@@ -122,8 +122,7 @@ jobs:
             "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
           tar xzf clang.tgz -C ~/clang
           rm clang.tgz
-   
-      
+
       - name: Download and inspect SUSFS patch
         shell: bash
         run: |
@@ -210,11 +209,22 @@ jobs:
 
           if [ "$CONFIG_ONLY" = "1" ]; then
             test -s out/dist/kernel.config
-            echo "FinaSU config-only test completed"
+            echo "Config-only test completed"
           else
             test -s out/dist/Image
             test -s out/dist/kernel.release
             test -s out/dist/build-manifest.txt
+            test -s out/dist/kernel.config
+
+            CONFIG_FILE="out/dist/kernel.config"
+
+            {
+              echo ""
+              echo "========== SUSFS CONFIG AUDIT =========="
+              grep -E '^(CONFIG_KSU_SUSFS|# CONFIG_KSU_SUSFS)' "$CONFIG_FILE" || echo "No SUSFS config symbols found"
+              echo "========================================"
+            } >> out/dist/build-manifest.txt
+
             echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
           fi
 
