@@ -87,6 +87,12 @@ block = (
 # Remove the original vendor block wherever it currently exists.
 data = data.replace(block, "", 1)
 
+data = data.replace(
+    "#include <trace/hooks/fs.h>\n\n\n/* Maximum number of mounts in a mount namespace */",
+    "#include <trace/hooks/fs.h>\n\n/* Maximum number of mounts in a mount namespace */",
+    1
+)
+
 # Put it before the SUSFS patch's include context.
 anchor = "#include <linux/syscalls.h>\n"
 
