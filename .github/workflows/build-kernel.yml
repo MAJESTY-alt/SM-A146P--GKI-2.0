@@ -18,6 +18,12 @@ on:
         default: balanced
         required: true
 
+      config_only:
+        description: "Generate config only (skip SUSFS and kernel compilation)"
+        type: boolean
+        default: true
+        required: true
+
       release_mode:
         description: "Choose whether to publish a GitHub Release"
         type: choice
@@ -122,8 +128,8 @@ jobs:
           KSU_REF: ${{ inputs.ksu_ref }}
           FINASU_REF: ${{ inputs.finasu_ref }}
           KAZESU_REF: ${{ inputs.kazesu_ref }}
-          SKIP_SUSFS: "1"
-          CONFIG_ONLY: "1"
+          SKIP_SUSFS: ${{ inputs.config_only && '1' || '0' }}
+          CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
           EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
         run: |
@@ -137,13 +143,18 @@ jobs:
 
           ./scripts/build_ksu.sh
 
-          test -s out/dist/Image
-          test -s out/dist/kernel.release
-          test -s out/dist/build-manifest.txt
-
-          echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
+          if [ "$CONFIG_ONLY" = "1" ]; then
+            test -s out/dist/kernel.config
+            echo "FinaSU config-only test completed"
+          else
+            test -s out/dist/Image
+            test -s out/dist/kernel.release
+            test -s out/dist/build-manifest.txt
+            echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
+          fi
 
       - name: Resolve root manager version
+        if: ${{ !inputs.config_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -196,13 +207,14 @@ jobs:
           } >> out/dist/build-manifest.txt
 
       - name: Verify build manifest
+        if: ${{ !inputs.config_only }}
         run: |
           set -euo pipefail
           test -s out/dist/build-manifest.txt
           cat out/dist/build-manifest.txt
 
       - name: Package AnyKernel3
-        if: hashFiles('out/dist/Image') != ''
+        if: ${{ !inputs.config_only && hashFiles('out/dist/Image') != '' }}
         run: |
           set -euo pipefail
 
@@ -225,7 +237,7 @@ jobs:
           ls -lh "out/dist/${AK3_FILENAME}"
 
       - name: Repack stock boot image
-        if: ${{ inputs.stock_boot_url != '' }}
+        if: ${{ !inputs.config_only && inputs.stock_boot_url != '' }}
         env:
           STOCK_BOOT_URL: ${{ inputs.stock_boot_url }}
         run: |
@@ -251,6 +263,7 @@ jobs:
           ./scripts/repack_boot.sh "$f" out/dist/Image out/dist
 
       - name: Upload flashable AnyKernel ZIP directly
+        if: ${{ !inputs.config_only }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ env.AK3_FILENAME }}
@@ -259,6 +272,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload build manifest
+        if: ${{ !inputs.config_only }}
         uses: actions/upload-artifact@v4
         with:
           name: SM-A146P-${{ env.ROOT_LABEL }}-BUILD-MANIFEST
@@ -271,7 +285,7 @@ jobs:
 
     needs: build
 
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_mode != 'workflow' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.config_only && inputs.release_mode != 'workflow' }}
 
     runs-on: ubuntu-24.04
 
