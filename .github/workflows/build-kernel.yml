@@ -122,6 +122,15 @@ jobs:
             "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
           tar xzf clang.tgz -C ~/clang
           rm clang.tgz
+   
+      - name: Download and inspect SUSFS patch
+        run: |
+          git clone --depth=1 --branch gki-android15-6.6 \
+            https://gitlab.com/simonpunk/susfs4ksu.git \
+            out/susfs4ksu
+
+          sed -n '1,100p' \
+            out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch
 
       - name: Build kernel
         env:
