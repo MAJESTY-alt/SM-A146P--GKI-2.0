@@ -237,9 +237,8 @@ fi
 
 # --------------------------------------------------------- SUSFS preparation
 
-if [ "$KSU" != none ]; then
+if [ "$KSU" != none ] && [ "${SKIP_SUSFS:-0}" != 1 ]; then
     log "Preparing SUSFS"
-
     bash "$ROOT/scripts/susfs/prepare_susfs.sh" \
         "$KERNEL_DIR" "$KSU_SRC"
 fi
@@ -294,7 +293,7 @@ fi
 # Mountify filesystem configuration for all root flavors
 FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
 
-if [ "$KSU" != none ]; then
+if [ "$KSU" != none ] && [ "${SKIP_SUSFS:-0}" != 1 ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
 fi
 
