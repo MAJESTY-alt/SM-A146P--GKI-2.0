@@ -238,9 +238,8 @@ fi
 # --------------------------------------------------------- SUSFS preparation
 
 if [ "$KSU" != none ] && [ "${SKIP_SUSFS:-0}" != 1 ]; then
-    log "Preparing SUSFS"
-    bash "$ROOT/scripts/susfs/prepare_susfs.sh" \
-        "$KERNEL_DIR" "$KSU_SRC"
+    FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
+    FRAGMENTS+=("$ROOT/scripts/configs/susfs-extra.config")
 fi
 # --------------------------------------------------------- build arguments
 
