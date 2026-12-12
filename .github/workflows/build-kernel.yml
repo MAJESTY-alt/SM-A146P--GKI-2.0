@@ -140,6 +140,9 @@ jobs:
           echo "SUSFS patch downloaded and inspected."
           sed -n '1,35p' "$PATCH"
 
+      - name: Check build script syntax
+        run: bash -n scripts/build_ksu.sh
+    
       - name: Build kernel
         env:
           KSU_REF: ${{ inputs.ksu_ref }}
