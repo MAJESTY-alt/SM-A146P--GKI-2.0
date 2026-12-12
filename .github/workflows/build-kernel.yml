@@ -57,7 +57,7 @@ on:
         default: ""
 
       stock_boot_url:
-        description: "Direct URL to STOCK boot.img or boot.img.lz4 (builtin only)"
+        description: "Direct URL to STOCK boot.img or boot.img.lz4 (used for builtin or LKM boot image)"
         default: ""
 
   push:
@@ -252,7 +252,7 @@ jobs:
           ls -lh "out/dist/${AK3_FILENAME}"
 
       - name: Repack stock boot image
-        if: ${{ !inputs.config_only && inputs.ksu_mode == 'builtin' && inputs.stock_boot_url != '' }}
+        if: ${{ !inputs.config_only && inputs.stock_boot_url != '' }}
         env:
           STOCK_BOOT_URL: ${{ inputs.stock_boot_url }}
         run: |
@@ -274,15 +274,23 @@ jobs:
           curl -fL --retry 3 -o "$f" "$STOCK_BOOT_URL"
           ./scripts/repack_boot.sh "$f" out/dist/Image out/dist
 
-      - name: Upload LKM module
+      - name: Upload LKM test package
         if: ${{ !inputs.config_only && inputs.ksu_mode == 'lkm' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.LKM_FILENAME }}
+          name: ${{ env.LKM_FILENAME }}-TEST-PACKAGE
           path: |
             out/dist/${{ env.LKM_FILENAME }}
+            out/dist/Image
+            out/dist/Image.lz4
+            out/dist/boot.img
+            out/dist/boot.tar
             out/dist/kernel.config
             out/dist/kernel.release
+            out/dist/System.map
+            out/dist/Module.symvers
+            out/dist/module-signing-cert.x509
+            out/dist/lkm-sha256.txt
             out/dist/build-manifest.txt
           if-no-files-found: error
           compression-level: 0
