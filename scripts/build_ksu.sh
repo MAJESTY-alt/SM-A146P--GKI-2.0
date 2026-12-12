@@ -400,6 +400,7 @@ if [ "$KSU_MODE" = "lkm" ]; then
     fi
 
     # Sign with the device module signing key.
+        # Sign with the device module signing key.
     HASH="$("$KERNEL_DIR/scripts/config" \
         --file "$BUILD_OBJ/.config" --state MODULE_SIG_HASH)"
 
@@ -413,9 +414,22 @@ if [ "$KSU_MODE" = "lkm" ]; then
 
     "$SIGN_FILE" "$HASH" "$PRIVATE_KEY" "$CERTIFICATE" "$KO_DEST"
 
-    log "LKM created: $KO_DEST"
-    ls -lh "$KO_DEST"
-fi
+    # Export compatibility information for LKM verification.
+    cp "$CERTIFICATE" "$DIST/module-signing-cert.x509"
+    cp "$BUILD_OBJ/Module.symvers" "$DIST/Module.symvers"
+
+    sha256sum \
+        "$KO_DEST" \
+        "$DIST/module-signing-cert.x509" \
+        "$DIST/Module.symvers" \
+        > "$DIST/lkm-sha256.txt"
+
+    log "LKM created and signed:"
+    ls -lh \
+        "$KO_DEST" \
+        "$DIST/module-signing-cert.x509" \
+        "$DIST/Module.symvers" \
+        "$DIST/lkm-sha256.txt"
 
 # ---------------------------------------------------------
 # Build manifest
