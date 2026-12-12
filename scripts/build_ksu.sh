@@ -381,13 +381,22 @@ if [ "$KSU_MODE" = "lkm" ]; then
 
     llvm-strip -d "$KO_DEST"
 
+    
     # Check unresolved symbols against this kernel's vmlinux.
     if [ -f "$KSU_SRC/kernel/tools/check_symbol.c" ]; then
+        CHECKER="$KSU_SRC/kernel/tools/check_symbol.c"
+
+        if [ "$KSU" = "finasu" ] && [ "$KSU_MODE" = "lkm" ]; then
+            python3 "$ROOT/scripts/patch_finasu_lkm_checker.py" "$CHECKER"
+        fi
+
         cc -O2 \
             -o "$BUILD_OBJ/check_symbol" \
-            "$KSU_SRC/kernel/tools/check_symbol.c"
+            "$CHECKER"
 
         "$BUILD_OBJ/check_symbol" "$KO_DEST" "$BUILD_OBJ/vmlinux"
+    else
+        die "KernelSU symbol checker is missing"
     fi
 
     # Sign with the device module signing key.
