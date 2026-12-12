@@ -1,7 +1,7 @@
           MAJESTY Custom Kernel
 
 <p align="center">
-  <img src="https://github.com/MAJESTY-alt/SM-A146U-P--GKI-2.0/blob/ef456b63a6c590b0b48e5733a10047a2c983933b/docs/1796624250362.jpg" alt="MAJESTY Custom Kernel" width="100%">
+  <img src=docs/1796624250362.jpg alt="MAJESTY Custom Kernel" width="100%">
 </p><p align="center">
   A custom GKI kernel built for the.           Samsung Galaxy A14 5G
 </p><p align="center">
