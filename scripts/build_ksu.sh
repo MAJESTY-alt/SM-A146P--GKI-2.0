@@ -33,7 +33,7 @@ log() {
 }
 
 die() {
-    printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2
+    printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2
     exit 1
 }
 
@@ -295,7 +295,6 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
     "$KERNEL_DIR/scripts/kconfig/merge_config.sh" \
     -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
 
-# Force SUSFS off when it is not being built.
 if [ "$SUSFS_ENABLED" = "0" ]; then
     "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" \
         --disable KSU_SUSFS \
@@ -381,12 +380,11 @@ if [ "$KSU_MODE" = "lkm" ]; then
 
     llvm-strip -d "$KO_DEST"
 
-    
     # Check unresolved symbols against this kernel's vmlinux.
     if [ -f "$KSU_SRC/kernel/tools/check_symbol.c" ]; then
         CHECKER="$KSU_SRC/kernel/tools/check_symbol.c"
 
-        if [ "$KSU" = "finasu" ] && [ "$KSU_MODE" = "lkm" ]; then
+        if [ "$KSU" = "finasu" ]; then
             python3 "$ROOT/scripts/patch_finasu_lkm_checker.py" "$CHECKER"
         fi
 
@@ -400,9 +398,10 @@ if [ "$KSU_MODE" = "lkm" ]; then
     fi
 
     # Sign with the device module signing key.
-        # Sign with the device module signing key.
-    HASH="$("$KERNEL_DIR/scripts/config" \
-        --file "$BUILD_OBJ/.config" --state MODULE_SIG_HASH)"
+    HASH="$(sed -n 's/^CONFIG_MODULE_SIG_HASH="\([^"]*\)"/\1/p' \
+        "$BUILD_OBJ/.config")"
+
+    [ -n "$HASH" ] || die "Could not read CONFIG_MODULE_SIG_HASH"
 
     SIGN_FILE="$BUILD_OBJ/scripts/sign-file"
     PRIVATE_KEY="$DM_DIR/certs/mtk_signing_key.pem"
@@ -430,6 +429,7 @@ if [ "$KSU_MODE" = "lkm" ]; then
         "$DIST/module-signing-cert.x509" \
         "$DIST/Module.symvers" \
         "$DIST/lkm-sha256.txt"
+fi
 
 # ---------------------------------------------------------
 # Build manifest
