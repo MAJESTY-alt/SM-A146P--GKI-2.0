@@ -11,6 +11,13 @@ on:
         default: finasu
         required: true
 
+      ksu_mode:
+        description: "Root integration mode"
+        type: choice
+        options: [builtin, lkm]
+        default: builtin
+        required: true
+
       performance_profile:
         description: "Select kernel performance config"
         type: choice
@@ -27,10 +34,7 @@ on:
       release_mode:
         description: "Choose whether to publish a GitHub Release"
         type: choice
-        options:
-          - workflow
-          - prerelease
-          - stable
+        options: [workflow, prerelease, stable]
         default: workflow
         required: true
 
@@ -41,11 +45,11 @@ on:
         required: false
 
       ksu_ref:
-        description: "SukiSU-Nova tag or commit (leave empty for build script default)"
+        description: "SukiSU-Nova tag or commit"
         default: ""
 
       finasu_ref:
-        description: "FinaSU tag or branch (leave empty for build script default)"
+        description: "FinaSU tag or branch"
         default: ""
 
       localversion_suffix:
@@ -53,7 +57,7 @@ on:
         default: ""
 
       stock_boot_url:
-        description: "Direct URL to STOCK boot.img or boot.img.lz4"
+        description: "Direct URL to STOCK boot.img or boot.img.lz4 (builtin only)"
         default: ""
 
   push:
@@ -72,7 +76,7 @@ env:
 
 jobs:
   build:
-    name: Build ${{ matrix.ksu }}
+    name: Build ${{ matrix.ksu }} (${{ inputs.ksu_mode || 'builtin' }})
 
     strategy:
       fail-fast: false
@@ -84,7 +88,7 @@ jobs:
 
     env:
       KSU: ${{ matrix.ksu }}
-      KSU_MODE: builtin
+      KSU_MODE: ${{ inputs.ksu_mode || 'builtin' }}
 
     steps:
       - name: Free disk space
@@ -123,7 +127,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p out
           rm -rf out/susfs4ksu
 
@@ -133,53 +136,9 @@ jobs:
             out/susfs4ksu
 
           PATCH="out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch"
-
-          if [ ! -f "$PATCH" ]; then
-            echo "ERROR: SUSFS patch not found"
-            exit 1
-          fi
-
-          echo "========================================"
-          echo "FIRST 100 LINES"
-          echo "========================================"
-          sed -n '1,100p' "$PATCH"
-
-          echo "========================================"
-          echo "NAMESPACE.C PATCH"
-          echo "========================================"
-          awk '
-            index($0, "diff --git a/fs/namespace.c ") == 1 {
-              show=1
-            }
-            show {
-              print
-              count++
-              if (count >= 100) exit
-            }
-          ' "$PATCH"
-
-          echo "========================================"
-          echo "PROC/BASE.C PATCH"
-          echo "========================================"
-          awk '
-            index($0, "diff --git a/fs/proc/base.c ") == 1 {
-              show=1
-            }
-            show {
-              print
-              count++
-              if (count >= 100) exit
-            }
-          ' "$PATCH"
-
-      - name: Inspect SUSFS patch
-        if: ${{ !inputs.config_only }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Selected root flavor: $KSU"
-          sed -n '1,100p' \
-            out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch
+          test -f "$PATCH"
+          echo "SUSFS patch downloaded and inspected."
+          sed -n '1,35p' "$PATCH"
 
       - name: Build kernel
         env:
@@ -207,16 +166,6 @@ jobs:
             test -s out/dist/kernel.release
             test -s out/dist/build-manifest.txt
             test -s out/dist/kernel.config
-
-            CONFIG_FILE="out/dist/kernel.config"
-
-            {
-              echo ""
-              echo "========== SUSFS CONFIG AUDIT =========="
-              grep -E '^(CONFIG_KSU_SUSFS|# CONFIG_KSU_SUSFS)' "$CONFIG_FILE" || echo "No SUSFS config symbols found"
-              echo "========================================"
-            } >> out/dist/build-manifest.txt
-
             echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
           fi
 
@@ -245,31 +194,35 @@ jobs:
           test -n "$ROOT_COMMIT"
           test -n "${KREL:-}"
 
-          KERNEL_VERSION="${KREL%%-*}"
-          KERNEL_SUFFIX="${KREL##*-}"
-
-          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+          if [ "$KSU_MODE" = "lkm" ]; then
+            LKM_FILENAME="SM-A146P-${ROOT_LABEL}-LKM-${KREL}.ko"
+            test -s out/dist/android15-6.6_kernelsu.ko
+            cp out/dist/android15-6.6_kernelsu.ko "out/dist/${LKM_FILENAME}"
+            echo "LKM_FILENAME=$LKM_FILENAME" >> "$GITHUB_ENV"
+          else
+            KERNEL_VERSION="${KREL%%-*}"
+            KERNEL_SUFFIX="${KREL##*-}"
+            AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-${ROOT_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+            echo "AK3_FILENAME=$AK3_FILENAME" >> "$GITHUB_ENV"
+          fi
 
           {
             echo "ROOT_LABEL=$ROOT_LABEL"
             echo "ROOT_VERSION=$ROOT_VERSION"
             echo "ROOT_COMMIT=$ROOT_COMMIT"
-            echo "AK3_FILENAME=$AK3_FILENAME"
           } >> "$GITHUB_ENV"
-
-          echo "Root flavor: $ROOT_LABEL"
-          echo "Manager version: $ROOT_VERSION"
-          echo "Manager commit: $ROOT_COMMIT"
-          echo "Kernel version: $KREL"
-          echo "AnyKernel filename: $AK3_FILENAME"
 
           {
             echo ""
             echo "Root manager: $ROOT_LABEL"
             echo "Root manager version: $ROOT_VERSION"
             echo "Root manager commit: $ROOT_COMMIT"
-            echo "AnyKernel filename: $AK3_FILENAME"
+            echo "Root mode: $KSU_MODE"
           } >> out/dist/build-manifest.txt
+
+          echo "Root flavor: $ROOT_LABEL"
+          echo "Root mode: $KSU_MODE"
+          echo "Manager version: $ROOT_VERSION"
 
       - name: Verify build manifest
         if: ${{ !inputs.config_only }}
@@ -279,12 +232,11 @@ jobs:
           cat out/dist/build-manifest.txt
 
       - name: Package AnyKernel3
-        if: ${{ !inputs.config_only && hashFiles('out/dist/Image') != '' }}
+        if: ${{ !inputs.config_only && inputs.ksu_mode == 'builtin' }}
         run: |
           set -euo pipefail
 
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
-
           rm -rf ak3/.git ak3/.github ak3/modules ak3/patch ak3/ramdisk ak3/README.md
 
           cp scripts/anykernel/anykernel.sh ak3/anykernel.sh
@@ -297,12 +249,10 @@ jobs:
 
           test -s "out/dist/${AK3_FILENAME}"
           unzip -t "out/dist/${AK3_FILENAME}"
-
-          echo "Flashable package created:"
           ls -lh "out/dist/${AK3_FILENAME}"
 
       - name: Repack stock boot image
-        if: ${{ !inputs.config_only && inputs.stock_boot_url != '' }}
+        if: ${{ !inputs.config_only && inputs.ksu_mode == 'builtin' && inputs.stock_boot_url != '' }}
         env:
           STOCK_BOOT_URL: ${{ inputs.stock_boot_url }}
         run: |
@@ -312,10 +262,8 @@ jobs:
             "https://github.com/topjohnwu/Magisk/releases/download/${MAGISK_VERSION}/Magisk-${MAGISK_VERSION}.apk"
 
           mkdir -p ~/bin
-
           unzip -p magisk.apk lib/x86_64/libmagiskboot.so > ~/bin/magiskboot
           chmod +x ~/bin/magiskboot
-
           export PATH="$HOME/bin:$PATH"
 
           case "$STOCK_BOOT_URL" in
@@ -324,34 +272,43 @@ jobs:
           esac
 
           curl -fL --retry 3 -o "$f" "$STOCK_BOOT_URL"
-
           ./scripts/repack_boot.sh "$f" out/dist/Image out/dist
 
-      - name: Upload flashable AnyKernel ZIP directly
-        if: ${{ !inputs.config_only }}
-        uses: actions/upload-artifact@v7
+      - name: Upload LKM module
+        if: ${{ !inputs.config_only && inputs.ksu_mode == 'lkm' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.LKM_FILENAME }}
+          path: |
+            out/dist/${{ env.LKM_FILENAME }}
+            out/dist/kernel.config
+            out/dist/kernel.release
+            out/dist/build-manifest.txt
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload built-in AnyKernel ZIP
+        if: ${{ !inputs.config_only && inputs.ksu_mode == 'builtin' }}
+        uses: actions/upload-artifact@v4
         with:
           name: ${{ env.AK3_FILENAME }}
           path: out/dist/${{ env.AK3_FILENAME }}
-          archive: false
           if-no-files-found: error
+          compression-level: 0
 
       - name: Upload build manifest
         if: ${{ !inputs.config_only }}
         uses: actions/upload-artifact@v4
         with:
-          name: SM-A146P-${{ env.ROOT_LABEL }}-BUILD-MANIFEST
+          name: SM-A146P-${{ env.ROOT_LABEL }}-${{ inputs.ksu_mode }}-BUILD-MANIFEST
           path: out/dist/build-manifest.txt
           if-no-files-found: error
           compression-level: 0
 
   publish:
     name: Publish GitHub Release
-
     needs: build
-
     if: ${{ github.event_name == 'workflow_dispatch' && !inputs.config_only && inputs.release_mode != 'workflow' }}
-
     runs-on: ubuntu-24.04
 
     permissions:
@@ -365,10 +322,10 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
 
-      - name: Download all kernel ZIP artifacts
+      - name: Download build artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: SM-A146P-*-GKI-*.zip
+          pattern: SM-A146P-*
           path: release-assets
           merge-multiple: true
 
@@ -386,32 +343,28 @@ jobs:
 
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
             echo "Invalid release tag: $RELEASE_TAG"
-            echo "Example: v0.1.0-beta.1 or v1.0.0"
             exit 1
           fi
 
           if git ls-remote --exit-code --tags origin "refs/tags/${RELEASE_TAG}" | grep -q .; then
             echo "Tag already exists: $RELEASE_TAG"
-            echo "Choose a new version tag."
             exit 1
           fi
 
           shopt -s nullglob
-          ASSETS=(release-assets/*.zip)
+          ASSETS=(release-assets/*.zip release-assets/*.ko)
 
           if [ "${#ASSETS[@]}" -eq 0 ]; then
-            echo "No kernel ZIP assets were downloaded."
+            echo "No kernel ZIP or LKM assets were downloaded."
             exit 1
           fi
 
-          echo "Release mode: $RELEASE_MODE"
-          echo "Release tag: $RELEASE_TAG"
-          echo "Build commit: $GITHUB_SHA"
-          echo "Assets to publish:"
-
           for asset in "${ASSETS[@]}"; do
             test -s "$asset"
-            unzip -t "$asset"
+            case "$asset" in
+              *.zip) unzip -t "$asset" ;;
+              *.ko) file "$asset" ;;
+            esac
             ls -lh "$asset"
           done
 
@@ -423,8 +376,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          ASSETS=(release-assets/*.zip)
-
+          ASSETS=(release-assets/*.zip release-assets/*.ko)
           gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
             --target "$GITHUB_SHA" \
             --title "SM-A146P ${RELEASE_TAG}" \
@@ -440,8 +392,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          ASSETS=(release-assets/*.zip)
-
+          ASSETS=(release-assets/*.zip release-assets/*.ko)
           gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
             --target "$GITHUB_SHA" \
             --title "SM-A146P ${RELEASE_TAG}" \
