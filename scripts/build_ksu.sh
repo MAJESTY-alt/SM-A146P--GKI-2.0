@@ -1,7 +1,7 @@
 
 #!/usr/bin/env bash
-# Galaxy A14 5G GKI 2.0 kernel builder
-# FinaSU and SukiSU-Nova only
+# Galaxy A14 5G GKI 2.0 builder
+# Supports FinaSU and SukiSU-Nova in builtin and LKM modes.
 
 set -euo pipefail
 
@@ -10,6 +10,7 @@ KERNEL_DIR="$ROOT/kernel-6.6"
 DM_DIR="$ROOT/kernel/kernel_device_modules-6.6"
 
 KSU="${KSU:-finasu}"
+KSU_MODE="${KSU_MODE:-builtin}"
 
 FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
 FINASU_REF="${FINASU_REF:-}"
@@ -17,14 +18,6 @@ FINASU_REF="${FINASU_REF:-}"
 KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
 KSU_BRANCH="${KSU_BRANCH:-builtin-new}"
 KSU_REF="${KSU_REF:-}"
-
-case "$KSU" in
-    finasu|sukisu) ;;
-    *)
-        echo "KSU must be finasu or sukisu" >&2
-        exit 1
-        ;;
-esac
 
 CLANG_DIR="${CLANG_DIR:-}"
 JOBS="${JOBS:-$(nproc)}"
@@ -44,21 +37,18 @@ die() {
     exit 1
 }
 
-latest_finasu_tag() {
-    local tag
+case "$KSU" in
+    finasu|sukisu) ;;
+    *) die "KSU must be finasu or sukisu" ;;
+esac
 
-    tag="$(
-        git -C "$FINASU_SRC" for-each-ref \
-            --sort=-version:refname \
-            --format='%(refname:short)' refs/tags |
-        grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
-        head -n 1 || true
-    )"
+case "$KSU_MODE" in
+    builtin|lkm) ;;
+    *) die "KSU_MODE must be builtin or lkm" ;;
+esac
 
-    [ -n "$tag" ] || die "No stable FinaSU release tag found."
-
-    printf '%s\n' "$tag"
-}
+FINASU_SRC="$ROOT/FinaSU"
+KSU_SRC=""
 
 # ---------------------------------------------------------
 # Kernel branding
@@ -78,13 +68,15 @@ KERNEL_LOCALVERSION="-android15-8-g${KERNEL_COMMIT}${KERNEL_DIRTY}-${LOCALVERSIO
 
 log "Kernel commit: $KERNEL_COMMIT"
 log "Kernel release suffix: $KERNEL_LOCALVERSION"
+log "Root flavor: $KSU"
+log "Root mode: $KSU_MODE"
 
 # ---------------------------------------------------------
 # Toolchain
 # ---------------------------------------------------------
 
 if [ -n "$CLANG_DIR" ]; then
-    [ -x "$CLANG_DIR/bin/clang" ] || die "Clang not found"
+    [ -x "$CLANG_DIR/bin/clang" ] || die "Clang not found: $CLANG_DIR/bin/clang"
     export PATH="$CLANG_DIR/bin:$PATH"
 fi
 
@@ -92,18 +84,25 @@ command -v clang >/dev/null || die "clang not found"
 command -v ld.lld >/dev/null || die "ld.lld not found"
 
 log "Toolchain: $(clang --version | head -1)"
-log "Root flavor: $KSU"
 
 # ---------------------------------------------------------
-# Source directories
+# Fetch FinaSU
 # ---------------------------------------------------------
 
-FINASU_SRC="$ROOT/FinaSU"
-KSU_SRC=""
+latest_finasu_tag() {
+    local tag
 
-# ---------------------------------------------------------
-# Automatic FinaSU update
-# ---------------------------------------------------------
+    tag="$(
+        git -C "$FINASU_SRC" for-each-ref \
+            --sort=-version:refname \
+            --format='%(refname:short)' refs/tags |
+        grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
+        head -n 1 || true
+    )"
+
+    [ -n "$tag" ] || die "No stable FinaSU release tag found."
+    printf '%s\n' "$tag"
+}
 
 fetch_finasu() {
     log "Fetching FinaSU repository"
@@ -117,14 +116,13 @@ fetch_finasu() {
     git -C "$FINASU_SRC" fetch --quiet --force --tags origin
 
     local selected_ref
-
     if [ -n "$FINASU_REF" ]; then
         selected_ref="$FINASU_REF"
-        log "Using manually selected FinaSU ref: $selected_ref"
     else
         selected_ref="$(latest_finasu_tag)"
-        log "Latest stable FinaSU release: $selected_ref"
     fi
+
+    log "Selected FinaSU ref: $selected_ref"
 
     git -C "$FINASU_SRC" checkout --quiet --detach "$selected_ref"
 
@@ -137,7 +135,7 @@ fetch_finasu() {
 }
 
 # ---------------------------------------------------------
-# Automatic SukiSU-Nova update
+# Fetch SukiSU-Nova
 # ---------------------------------------------------------
 
 fetch_sukisu() {
@@ -157,7 +155,6 @@ fetch_sukisu() {
         "+refs/heads/$KSU_BRANCH:refs/remotes/origin/$KSU_BRANCH"
 
     if [ -n "$KSU_REF" ]; then
-        log "Using manually selected SukiSU ref: $KSU_REF"
         git -C "$KSU_SRC" checkout --quiet --detach "$KSU_REF"
     else
         git -C "$KSU_SRC" checkout --quiet -B \
@@ -172,6 +169,8 @@ fetch_sukisu() {
 # ---------------------------------------------------------
 
 restore_hooks() {
+    rm -f "$KERNEL_DIR/drivers/kernelsu"
+
     sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' \
         "$KERNEL_DIR/drivers/Makefile"
 
@@ -179,16 +178,9 @@ restore_hooks() {
         "$KERNEL_DIR/drivers/Kconfig"
 }
 
-remove_builtin() {
-    rm -f "$KERNEL_DIR/drivers/kernelsu"
-    restore_hooks
-}
-
-setup_builtin() {
+setup_sukisu() {
     ln -sfn "../SukiSU-Nova/kernel" \
         "$KERNEL_DIR/drivers/kernelsu"
-
-    trap restore_hooks EXIT
 
     grep -q 'kernelsu/' "$KERNEL_DIR/drivers/Makefile" || \
         printf 'obj-$(CONFIG_KSU) += kernelsu/\n' \
@@ -199,15 +191,7 @@ setup_builtin() {
         "$KERNEL_DIR/drivers/Kconfig"
 }
 
-# ---------------------------------------------------------
-# FinaSU integration
-# ---------------------------------------------------------
-
 setup_finasu() {
-    remove_builtin
-
-    trap restore_hooks EXIT
-
     log "Running FinaSU kernel setup"
 
     (
@@ -217,17 +201,15 @@ setup_finasu() {
     )
 }
 
-# ---------------------------------------------------------
-# Select root integration
-# ---------------------------------------------------------
-
 if [ "$KSU" = finasu ]; then
     fetch_finasu
     setup_finasu
 else
     fetch_sukisu
-    setup_builtin
+    setup_sukisu
 fi
+
+trap restore_hooks EXIT
 
 # ---------------------------------------------------------
 # SUSFS
@@ -235,15 +217,17 @@ fi
 
 SUSFS_ENABLED=0
 
-if [ "${SKIP_SUSFS:-0}" != 1 ]; then
+if [ "$KSU_MODE" = "builtin" ] && [ "${SKIP_SUSFS:-0}" != "1" ]; then
     SUSFS_ENABLED=1
 fi
 
-if [ "$SUSFS_ENABLED" = 1 ]; then
+if [ "$SUSFS_ENABLED" = "1" ]; then
     log "Preparing SUSFS for $KSU"
 
     bash "$ROOT/scripts/susfs/prepare_susfs.sh" \
         "$KERNEL_DIR" "$KSU_SRC" "$KSU"
+else
+    log "SUSFS disabled"
 fi
 
 # ---------------------------------------------------------
@@ -263,8 +247,10 @@ MAKE_ARGS=(
     -j"$JOBS"
 )
 
+KSU_EXTRA_ARGS=()
+
 if [ "$KSU" = finasu ]; then
-    MAKE_ARGS+=(
+    KSU_EXTRA_ARGS+=(
         KSU_REQUIRE_PREINIT=1
         KSU_EXPECTED_SIZE2=0x02cc
         KSU_EXPECTED_HASH2=2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
@@ -278,7 +264,7 @@ export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-a14xm}"
 mkdir -p "$BUILD_OBJ" "$DIST"
 
 # ---------------------------------------------------------
-# Configuration
+# Kernel configuration
 # ---------------------------------------------------------
 
 FRAGMENTS=(
@@ -289,18 +275,15 @@ FRAGMENTS=(
     "$DM_DIR/kernel/configs/S96901AA1_debug.config"
 )
 
-case "$KSU" in
-    finasu)
-        FRAGMENTS+=("$ROOT/scripts/configs/finasu.config")
-        ;;
-    sukisu)
-        FRAGMENTS+=("$ROOT/scripts/configs/sukisu.config")
-        ;;
-esac
+if [ "$KSU_MODE" = "lkm" ]; then
+    FRAGMENTS+=("$ROOT/scripts/configs/${KSU}-lkm.config")
+else
+    FRAGMENTS+=("$ROOT/scripts/configs/${KSU}.config")
+fi
 
 FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
 
-if [ "$SUSFS_ENABLED" = 1 ]; then
+if [ "$SUSFS_ENABLED" = "1" ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
 fi
 
@@ -312,69 +295,33 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
     "$KERNEL_DIR/scripts/kconfig/merge_config.sh" \
     -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
 
-make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+# Force SUSFS off when it is not being built.
+if [ "$SUSFS_ENABLED" = "0" ]; then
+    "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" \
+        --disable KSU_SUSFS \
+        --disable KSU_SUSFS_INLINE_HOOK \
+        --disable KSU_SUSFS_PRIORITY_UID_FILTER
+fi
 
-echo "==> Performance config verification"
+make "${MAKE_ARGS[@]}" olddefconfig
 
-for cfg in CPU_FREQ_GOV_SCHEDUTIL CPU_FREQ_GOV_PERFORMANCE PSI UCLAMP_TASK UCLAMP_TASK_GROUP SCHEDSTATS; do
-    "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" --state "$cfg"
-done
-
-echo "==> Validating kernel configuration"
+log "Validating kernel configuration"
 
 bash "$ROOT/scripts/check_kernel_config.sh" \
-    "$BUILD_OBJ/.config" "$KSU" "$SUSFS_ENABLED"
+    "$BUILD_OBJ/.config" "$KSU" "$SUSFS_ENABLED" "$KSU_MODE"
 
-check_cfg() {
-    local got
+# ---------------------------------------------------------
+# Config-only exit
+# ---------------------------------------------------------
 
-    got=$("$KERNEL_DIR/scripts/config" \
-        --file "$BUILD_OBJ/.config" --state "$1")
-
-    [ "$got" = "$2" ] || \
-        die "CONFIG_$1=$got (expected $2)"
-}
-
-check_cfg MODVERSIONS y
-check_cfg KPROBES y
-check_cfg OVERLAY_FS y
-check_cfg TMPFS_XATTR y
-check_cfg TMPFS_POSIX_ACL y
-
-case "$KSU" in
-    finasu)
-        check_cfg KSU y
-        check_cfg KALLSYMS_ALL y
-        check_cfg EXT4_FS y
-        check_cfg HEADERS_INSTALL y
-        check_cfg SECURITY_DEFEX n
-
-        if [ "$SUSFS_ENABLED" = 1 ]; then
-            check_cfg KSU_SUSFS y
-            check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
-        fi
-        ;;
-    sukisu)
-        check_cfg KSU y
-        check_cfg EXT4_FS y
-        check_cfg SECURITY_DEFEX n
-
-        if [ "$SUSFS_ENABLED" = 1 ]; then
-            check_cfg KSU_SUSFS y
-            check_cfg KSU_SUSFS_INLINE_HOOK y
-            check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
-        fi
-        ;;
-esac
-
-if [ "${CONFIG_ONLY:-0}" = 1 ]; then
+if [ "${CONFIG_ONLY:-0}" = "1" ]; then
     cp "$BUILD_OBJ/.config" "$DIST/kernel.config"
     log "CONFIG_ONLY=1: configuration generated"
     exit 0
 fi
 
 # ---------------------------------------------------------
-# Kernel build
+# Build kernel image
 # ---------------------------------------------------------
 
 log "Building Image with $JOBS jobs"
@@ -391,8 +338,75 @@ if command -v lz4 >/dev/null; then
         "$DIST/Image" "$DIST/Image.lz4" >/dev/null
 fi
 
-RELEASE=$(cat "$BUILD_OBJ/include/config/kernel.release")
+RELEASE="$(cat "$BUILD_OBJ/include/config/kernel.release")"
 echo "$RELEASE" > "$DIST/kernel.release"
+
+# ---------------------------------------------------------
+# Build LKM
+# ---------------------------------------------------------
+
+if [ "$KSU_MODE" = "lkm" ]; then
+    log "Preparing external KernelSU module"
+
+    test -s "$BUILD_OBJ/vmlinux.symvers" ||
+        die "vmlinux.symvers not found after kernel build"
+
+    cp "$BUILD_OBJ/vmlinux.symvers" "$BUILD_OBJ/Module.symvers"
+
+    make "${MAKE_ARGS[@]}" modules_prepare
+
+    KSU_MAKE_ARGS=(
+        CONFIG_KSU=m
+        KBUILD_MODPOST_WARN=1
+        "${KSU_EXTRA_ARGS[@]}"
+    )
+
+    log "Compiling $KSU kernelsu.ko"
+
+    make "${MAKE_ARGS[@]}" \
+        M="$KSU_SRC/kernel" \
+        "${KSU_MAKE_ARGS[@]}" \
+        modules
+
+    KO_SOURCE="$KSU_SRC/kernel/kernelsu.ko"
+    KO_DEST="$DIST/android15-6.6_kernelsu.ko"
+
+    [ -s "$KO_SOURCE" ] ||
+        die "LKM output not found: $KO_SOURCE"
+
+    cp "$KO_SOURCE" "$KO_DEST"
+
+    command -v llvm-strip >/dev/null ||
+        die "llvm-strip not found"
+
+    llvm-strip -d "$KO_DEST"
+
+    # Check unresolved symbols against this kernel's vmlinux.
+    if [ -f "$KSU_SRC/kernel/tools/check_symbol.c" ]; then
+        cc -O2 \
+            -o "$BUILD_OBJ/check_symbol" \
+            "$KSU_SRC/kernel/tools/check_symbol.c"
+
+        "$BUILD_OBJ/check_symbol" "$KO_DEST" "$BUILD_OBJ/vmlinux"
+    fi
+
+    # Sign with the device module signing key.
+    HASH="$("$KERNEL_DIR/scripts/config" \
+        --file "$BUILD_OBJ/.config" --state MODULE_SIG_HASH)"
+
+    SIGN_FILE="$BUILD_OBJ/scripts/sign-file"
+    PRIVATE_KEY="$DM_DIR/certs/mtk_signing_key.pem"
+    CERTIFICATE="$BUILD_OBJ/certs/signing_key.x509"
+
+    [ -x "$SIGN_FILE" ] || die "Kernel sign-file tool not found"
+    [ -f "$PRIVATE_KEY" ] || die "MTK module signing key not found"
+    [ -f "$CERTIFICATE" ] || die "Kernel signing certificate not found"
+
+    "$SIGN_FILE" "$HASH" "$PRIVATE_KEY" "$CERTIFICATE" "$KO_DEST"
+
+    log "LKM created: $KO_DEST"
+    ls -lh "$KO_DEST"
+fi
 
 # ---------------------------------------------------------
 # Build manifest
@@ -415,6 +429,7 @@ get_revision() {
     echo "Android target: 15"
     echo "Kernel target: 6.6"
     echo "Root flavor: $KSU"
+    echo "Root mode: $KSU_MODE"
     echo "SUSFS enabled: $SUSFS_ENABLED"
     echo "Kernel release: $RELEASE"
     echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
@@ -426,4 +441,5 @@ get_revision() {
     sha256sum "$BUILD_OBJ/.config"
 } > "$DIST/build-manifest.txt"
 
-log "Build manifest generated"
+log "Build completed"
+ls -lh "$DIST"
