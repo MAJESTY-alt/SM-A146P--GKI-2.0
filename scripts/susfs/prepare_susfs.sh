@@ -59,8 +59,23 @@ case "$KSU_FLAVOR" in
             die "Nova unity-build extension include missing"
         ;;
 
-    *)
-        die "SUSFS currently supports FinaSU and SukiSU-Nova only"
+      next)
+        grep -q 'config KSU_SUSFS' "$KSU_SRC/kernel/Kconfig" ||
+            die "KernelSU-Next SUSFS Kconfig missing"
+
+        grep -q 'susfs_init();' "$KSU_SRC/kernel/core/init.c" ||
+            die "KernelSU-Next SUSFS initialization missing"
+
+        grep -q '#include <linux/susfs.h>' \
+            "$KSU_SRC/kernel/core/init.c" ||
+            die "KernelSU-Next SUSFS header integration missing"
+
+        grep -q 'CONFIG_KSU_SUSFS' "$KSU_SRC/kernel/Kbuild" ||
+            die "KernelSU-Next SUSFS Kbuild integration missing"
+        ;;
+    
+      *)
+        die "SUSFS unsupported for root flavor: $KSU_FLAVOR"
         ;;
 esac
 
