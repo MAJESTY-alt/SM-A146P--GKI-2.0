@@ -19,10 +19,11 @@ case "$KSU" in
         KSU_BRANCH="builtin-new"
         KSU_DIRNAME="SukiSU-Nova"
         ;;
-    next)
+        next)
         KSU_MODE="builtin"
-        KSU_REF="${KSU_REF:-v3.4.2}"
-        KSU_REPO="${KSU_REPO:-https://github.com/KernelSU-Next/KernelSU-Next.git}"
+        KSU_REF="${KSU_REF:-9629ddc1f9575f8bf3e46608e6228ca161b0ded4}"
+        KSU_REPO="${KSU_REPO:-https://github.com/pershoot/KernelSU-Next.git}"
+        KSU_BRANCH="dev-susfs"
         KSU_DIRNAME="KernelSU-Next"
         ;;
     finasu)
@@ -112,6 +113,19 @@ fetch_ksu() {
         fi
 
         git -C "$KSU_SRC" checkout --quiet -B "$KSU_BRANCH" "$KSU_REF"
+
+    elif [ "$KSU" = next ]; then
+        if [ ! -d "$KSU_SRC/.git" ]; then
+            log "Cloning KernelSU-Next SUSFS branch: $KSU_BRANCH"
+            git clone --quiet --single-branch \
+                --branch "$KSU_BRANCH" "$KSU_REPO" "$KSU_SRC"
+        else
+            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
+            git -C "$KSU_SRC" fetch --quiet origin "$KSU_BRANCH"
+        fi
+
+        git -C "$KSU_SRC" checkout --quiet "$KSU_REF"
+
     else
         if [ ! -d "$KSU_SRC/.git" ]; then
             log "Cloning $KSU_DIRNAME"
@@ -126,7 +140,6 @@ fetch_ksu() {
 
     log "$KSU_DIRNAME: $(git -C "$KSU_SRC" describe --tags --always)"
 }
-
 # --------------------------------------------------------- hooks
 
 restore_hooks() {
@@ -256,11 +269,11 @@ SUSFS_ENABLED=0
 
 if [ "${SKIP_SUSFS:-0}" != 1 ]; then
     case "$KSU" in
-        finasu|sukisu)
+        finasu|sukisu|next)
             SUSFS_ENABLED=1
             ;;
-        next|kazesu)
-            log "SUSFS skipped for $KSU: this integration pass supports FinaSU and SukiSU-Nova only"
+        kazesu)
+            log "SUSFS skipped for KazeSU"
             ;;
     esac
 fi
