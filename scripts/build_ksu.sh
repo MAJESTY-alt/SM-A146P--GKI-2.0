@@ -14,21 +14,21 @@ KSU="${KSU:-next}"
 case "$KSU" in
     sukisu)
         KSU_MODE="builtin"
-        KSU_REF="${KSU_REF:-5a3ec4145059ed2c4f22c70a16a28a616e104c33}"
-        KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
+        KSU_REF="${KSU_REF:-}"
         KSU_BRANCH="builtin-new"
+        KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
         KSU_DIRNAME="SukiSU-Nova"
         ;;
-        next)
+      next)
         KSU_MODE="builtin"
-        KSU_REF="${KSU_REF:-9629ddc1f9575f8bf3e46608e6228ca161b0ded4}"
+        KSU_REF="${KSU_REF:-}"
         KSU_REPO="${KSU_REPO:-https://github.com/pershoot/KernelSU-Next.git}"
         KSU_BRANCH="dev-susfs"
         KSU_DIRNAME="KernelSU-Next"
         ;;
     finasu)
         KSU_MODE="builtin"
-        FINASU_REF="${FINASU_REF:-v1.8.2}"
+        FINASU_REF="${FINASU_REF:-}"
         FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
         FINASU_DIRNAME="FinaSU"
         ;;
@@ -140,6 +140,9 @@ fetch_ksu() {
 
     log "$KSU_DIRNAME: $(git -C "$KSU_SRC" describe --tags --always)"
 }
+
+bash "$ROOT/scripts/resolve_manager_ref.sh" \
+    "$KSU" "$KSU_SRC" "${KSU_REF:-}"
 # --------------------------------------------------------- hooks
 
 restore_hooks() {
@@ -178,15 +181,13 @@ setup_finasu() {
     remove_builtin
 
     if [ ! -d "$FINASU_SRC/.git" ]; then
-        log "Cloning FinaSU $FINASU_REF"
+    git clone --quiet "$FINASU_REPO" "$FINASU_SRC"
+   fi
 
-        git clone --quiet --depth=1 \
-            --branch "$FINASU_REF" \
-            "$FINASU_REPO" "$FINASU_SRC"
-    else
-        git -C "$FINASU_SRC" fetch --quiet --tags origin
-        git -C "$FINASU_SRC" checkout --quiet "$FINASU_REF"
-    fi
+    git -C "$FINASU_SRC" remote set-url origin "$FINASU_REPO"
+
+    bash "$ROOT/scripts/resolve_manager_ref.sh" \
+    finasu "$FINASU_SRC" "${FINASU_REF:-}"
 
     [ -f "$FINASU_SRC/kernel/setup.sh" ] || \
         die "FinaSU kernel/setup.sh not found"
