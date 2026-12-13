@@ -1,114 +1,121 @@
-          MAJESTY Custom Kernel
+MAJESTY Custom Kernel
 
 <p align="center">
-  <img src=docs/1796624250362.jpg alt="MAJESTY Custom Kernel" width="100%">
+  <img src="docs/1796624250362.jpg" alt="MAJESTY Custom Kernel" width="100%">
 </p><p align="center">
-  A custom GKI kernel built for the.           Samsung Galaxy A14 5G
+  <strong>A custom GKI 2.0 kernel built by MAJESTY</strong>
 </p><p align="center">
-  `SM-A146P` · `Kernel 6.6-89`
+  Samsung Galaxy A14 5G · SM-A146P · Linux 6.6.89
 </p>---
 
 About
 
-MAJESTY Custom Kernel is a community-focused custom kernel project for the Samsung Galaxy A14 5G (SM-A146P).
+MAJESTY Custom Kernel is a custom Android kernel developed by MAJESTY, specifically for the Samsung Galaxy A14 5G (SM-A146P).
 
-The project provides multiple built-in root options, allowing users to choose their preferred root solution when building the kernel.
+Built on the GKI 2.0 architecture, this project provides multiple built-in root solutions, SUSFS integration for supported root flavors, and custom kernel configurations.
 
-Supported Root Solutions
-
-- FinaSU
-- SukiSU Nova
-- KazeSU
-- KernelSU Next
-
-Each root flavor is built as a separate kernel variant.
-
-Installation Methods
-
-● TWRP RECOVERY
-
-● KERNEL FLASHER
-
-Built-In Mode
-
-<sup>Recommended · Primary build configuration</sup>
-
-The selected root solution is integrated directly into the kernel during compilation.
-
-- Root support is built into the kernel.
-- No separate kernel root module is required.
-- This is the primary configuration provided by this project.
-
-LKM Mode
-
-<sup>Experimental · Not tested yet</sup>
-
-LKM (Loadable Kernel Module) is a separate installation approach in which the root driver is loaded as a kernel module.
-
-⚠️ Warning: LKM builds have not been tested on the target device. Compatibility and stability are not confirmed.
-
-Built-In mode is recommended. Do not assume LKM builds are ready for daily use until device testing has been completed.
+Every build is tested before being published as a release. The goal is to provide reliable and properly verified builds for the intended device.
 
 Device Compatibility
 
-Device| Model| Status
-Samsung Galaxy A14 5G| SM-A146P| Target device
+Specification| Details
+Device| Samsung Galaxy A14 5G
+Model| SM-A146P
+Chipset| MediaTek Dimensity 700
+Platform| MT6833
+Kernel Version| Linux 6.6.89
+Android Target| Android 15
+Architecture| ARM64
+Kernel Architecture| GKI 2.0
 
-Build environment
+<blockquote>
+  <strong>WARNING: STRICT DEVICE COMPATIBILITY</strong>This kernel is made exclusively for the Samsung Galaxy A14 5G SM-A146P.
 
-- Platform: MediaTek MT6833
-- Kernel: Linux 6.6-89
-- Android target: Android 15
-- Kernel architecture: GKI 2.0
-- Architecture: ARM64
+Do not flash this kernel on any other model, including other Galaxy A14 variants. Sharing the same device family or chipset does not guarantee compatibility.
 
-«Builds are intended for the listed device. Do not flash them on other models just because they share a similar name or chipset.»
+</blockquote>Features
 
-Root Manager Applications
+- Linux 6.6.89 kernel base
+- Android 15 GKI 2.0
+- Four built-in root flavor options
+- SUSFS support for FinaSU and SukiSU-Nova
+- Custom kernel configuration
+- Automated GitHub Actions build system
+- AnyKernel3 flashable packages
+- TWRP recovery included with each kernel release
 
-Official upstream projects and manager downloads:
+Supported Root Solutions
 
-Root Flavor| Official Project / Manager
+Choose from four available root flavors when building the kernel.
 
-● FinaSU| "GitHub" (https://github.com/LyraVoid/FinaSU) · 
+Root Flavor| Integration| SUSFS Support
+FinaSU| Built-in| Yes
+SukiSU-Nova| Built-in| Yes
+KazeSU| Built-in| Not currently integrated
+KernelSU-Next| Built-in| Not currently integrated
 
-● SukiSU Nova| "GitHub" (https://github.com/SukiSU-Nova/SukiSU-Nova) · 
+SUSFS availability: FinaSU and SukiSU-Nova builds include kernel-side SUSFS integration. SUSFS is not currently enabled for KazeSU or KernelSU-Next builds.
 
-● KazeSU| "GitHub" (https://github.com/KazeSU/KazeSU) · 
+Use the root manager application that corresponds to the root solution included in your selected build.
 
-● KernelSU Next| "GitHub" (https://github.com/KernelSU-Next/KernelSU-Next) · 
+Installation Methods
 
-Use the manager that matches the root flavor included in your kernel build.
+Kernel releases provide two supported installation options:
 
-Build Variants
+1. Kernel Flasher
 
-Available root flavor selections:
+Use a compatible kernel flashing application to install the kernel package.
 
-- "finasu"
-- "sukisu"
-- "kazesu"
-- "next"
-- "all"
--  — builds all supported root variants
+2. TWRP Recovery
+
+TWRP recovery is also included in each kernel release for users who prefer installing through recovery.
+
+Follow the installation instructions included with the release and make sure you select the correct package for your device.
+
+LKM Support
+
+<blockquote>
+  <strong>WARNING: EXPERIMENTAL AND UNTESTED</strong>LKM support is still experimental and has not yet been successfully tested and verified on the Samsung Galaxy A14 5G SM-A146P.
+
+Compatibility, loading behavior, and stability are not confirmed.
+
+Built-in root builds are the recommended option until LKM support has been properly tested.
+
+</blockquote>Build and Release Process
+
+The project uses GitHub Actions to automate kernel configuration, compilation, packaging, and release preparation.
 
 Disclaimer
 
-This project is provided for development, testing and educational purposes.
+MAJESTY Custom Kernel is an independent community development project. It is not affiliated with Samsung or the developers of the included root solutions.
 
-- Flashing a custom kernel carries risks.
-- Always keep a copy of your original boot image and important data.
-- Make sure the build matches your exact device model.
-- LKM support is experimental and has not been tested on the target device.
-- The project is not affiliated with Samsung or the upstream root-solution developers.
+- Always verify your exact device model before flashing.
+- Keep a backup of your original boot image and important data.
+- Make sure you understand how to restore your stock firmware.
+- Do not install experimental LKM builds as daily drivers.
 
-Credits
+The developer is not responsible for damage, data loss, or device issues resulting from improper installation or unsupported configurations.
 
-Thanks to the developers and maintainers of FinaSU, SukiSU Nova, KazeSU, KernelSU Next, and the open-source Android kernel community.
+Credits and Acknowledgements
+
+Special thanks to the developers and maintainers of the open-source projects used in this kernel.
+
+- MAJESTY — Kernel project development, integration, and maintenance.
+- Claude AI — AI-assisted development, research, and troubleshooting.
+- FinaSU — Root solution and SUSFS integration.
+- SukiSU-Nova — Root solution and SUSFS integration.
+- KazeSU — Root solution.
+- KernelSU-Next — Root solution.
+- SUSFS — Kernel-side SUSFS implementation.
+- Linux Kernel and Android GKI — Kernel foundation.
+- AnyKernel3 — Flashable kernel packaging.
 
 ---
 
 <p align="center">
-  **MAJESTY CUSTOM KERNEL**
+  <strong>MAJESTY CUSTOM KERNEL</strong>
   <br>
-  Built for the Galaxy A14 5G.
+  Developed by MAJESTY
+  <br>
+  Exclusively for Samsung Galaxy A14 5G · SM-A146P
 </p>
