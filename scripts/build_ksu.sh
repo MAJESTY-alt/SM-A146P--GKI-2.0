@@ -415,6 +415,16 @@ case "$KSU" in
     none)
         check_cfg KSU undef
         ;;
+       
+    next)
+        check_cfg KSU y
+        check_cfg SECURITY_DEFEX n
+
+        if [ "$SUSFS_ENABLED" = 1 ]; then
+            check_cfg KSU_SUSFS y
+            check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
+        fi
+        ;;
     *)
         check_cfg KSU y
         check_cfg SECURITY_DEFEX n
