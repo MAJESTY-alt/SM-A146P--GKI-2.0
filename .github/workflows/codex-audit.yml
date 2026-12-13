@@ -1,0 +1,71 @@
+
+name: Codex Repository Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "What should Codex inspect?"
+        required: true
+        type: string
+        default: "Inspect the kernel build scripts and report possible issues."
+
+permissions: {}
+
+jobs:
+  codex:
+    name: Run Codex
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Run Codex
+        uses: openai/codex-action@7c536bb5d85a1862fb9196883f1e73ac7f857114
+        with:
+          github-oidc: "true"
+          oidc-audience: "https://api.openai.com"
+
+          identity-provider-id: ${{ vars.OPENAI_IDENTITY_PROVIDER_ID }}
+          service-account-id: ${{ vars.OPENAI_SERVICE_ACCOUNT_ID }}
+
+          codex-version: "0.172.0"
+          permission-profile: ":read-only"
+          safety-strategy: drop-sudo
+
+          prompt: |
+            You are reviewing the Samsung Galaxy A14 5G
+            SM-A146P GKI 2.0 kernel repository.
+
+            Inspect the repository and the kernel build system.
+
+            Focus on:
+            - Kernel build scripts
+            - Root manager integration
+            - FinaSU and SukiSU-Nova integration
+            - LKM support
+            - Kernel configuration
+            - GitHub Actions workflows
+            - Build reliability and possible errors
+
+            Do not modify files.
+            Do not commit or push anything.
+            Do not run kernel builds.
+            Do not assume missing implementation exists.
+
+            Report:
+            1. Findings
+            2. Exact affected file paths
+            3. Why each issue matters
+            4. Suggested fixes
+
+            User task:
+            ${{ inputs.task }}
