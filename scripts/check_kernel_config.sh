@@ -57,6 +57,7 @@ case "$ROOT_FLAVOR" in
         check_config KALLSYMS_ALL y
         check_config SECURITY_DEFEX n
         ;;
+
     finasu)
         check_config KSU y
         check_config KALLSYMS_ALL y
@@ -69,6 +70,7 @@ case "$ROOT_FLAVOR" in
             check_config KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
         ;;
+
     sukisu)
         check_config KSU y
         check_config EXT4_FS y
@@ -80,13 +82,30 @@ case "$ROOT_FLAVOR" in
             check_config KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
         ;;
+
     next)
         check_config KSU y
         check_config SECURITY_DEFEX n
+
+        if [[ "$SUSFS_ENABLED" == "1" ]]; then
+            check_config KSU_SUSFS y
+            check_config KSU_SUSFS_SUS_PATH y
+            check_config KSU_SUSFS_SUS_MOUNT y
+            check_config KSU_SUSFS_SUS_KSTAT y
+            check_config KSU_SUSFS_SPOOF_UNAME y
+            check_config KSU_SUSFS_ENABLE_LOG y
+            check_config KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS y
+            check_config KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG y
+            check_config KSU_SUSFS_OPEN_REDIRECT y
+            check_config KSU_SUSFS_SUS_MAP y
+            check_config KSU_SUSFS_PRIORITY_UID_FILTER y
+        fi
         ;;
+
     none)
         check_config KSU undef
         ;;
+
     *)
         echo "ERROR: Unknown root flavor: $ROOT_FLAVOR"
         exit 1
