@@ -45,7 +45,7 @@ on:
         default: ""
 
       finasu_ref:
-        description: "FinaSU tag or branch (leave empty for build script default)"
+        description: "Optional SukiSU-Nova or KernelSU-Next ref (empty = latest integration branch)"
         default: ""
 
       kazesu_ref:
