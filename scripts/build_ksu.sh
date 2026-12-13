@@ -18,27 +18,33 @@ case "$KSU" in
         KSU_BRANCH="builtin-new"
         KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
         KSU_DIRNAME="SukiSU-Nova"
+        KSU_LABEL="SUKISU"
         ;;
-      next)
+    next)
         KSU_MODE="builtin"
         KSU_REF="${KSU_REF:-}"
-        KSU_REPO="${KSU_REPO:-https://github.com/pershoot/KernelSU-Next.git}"
         KSU_BRANCH="dev-susfs"
+        KSU_REPO="${KSU_REPO:-https://github.com/pershoot/KernelSU-Next.git}"
         KSU_DIRNAME="KernelSU-Next"
+        KSU_LABEL="NEXT"
         ;;
     finasu)
         KSU_MODE="builtin"
         FINASU_REF="${FINASU_REF:-}"
         FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
         FINASU_DIRNAME="FinaSU"
+        KSU_LABEL="FINASU"
         ;;
     kazesu)
         KSU_MODE="builtin"
-        KAZESU_REF="${KAZESU_REF:-6b9209f5d76b38c5f91ac28fa151c9736ec0da09}"
+        KAZESU_REF="${KAZESU_REF:-}"
+        KAZESU_REPO="${KAZESU_REPO:-https://github.com/KazeSU/KazeSU.git}"
         KSU_DIRNAME="KernelSU"
+        KSU_LABEL="KAZESU"
         ;;
     none)
         KSU_MODE="none"
+        KSU_LABEL="NONE"
         ;;
     *)
         echo "KSU must be next, finasu, sukisu, kazesu or none" >&2
@@ -64,7 +70,16 @@ die() {
     exit 1
 }
 
-# --------------------------------------------------------- kernel branding
+# ---------------------------------------------------------
+# Validate source directories
+# ---------------------------------------------------------
+
+[ -d "$KERNEL_DIR" ] || die "Kernel source not found: $KERNEL_DIR"
+[ -d "$DM_DIR" ] || die "Device modules source not found: $DM_DIR"
+
+# ---------------------------------------------------------
+# Kernel branding
+# ---------------------------------------------------------
 
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD)"
 
@@ -82,7 +97,9 @@ log "Kernel source commit: $KERNEL_COMMIT"
 log "Kernel source status: ${KERNEL_DIRTY:-clean}"
 log "Kernel release suffix: $KERNEL_LOCALVERSION"
 
-# --------------------------------------------------------- toolchain
+# ---------------------------------------------------------
+# Toolchain
+# ---------------------------------------------------------
 
 if [ -n "$CLANG_DIR" ]; then
     [ -x "$CLANG_DIR/bin/clang" ] || die "No clang found in $CLANG_DIR/bin"
@@ -95,55 +112,74 @@ command -v ld.lld >/dev/null || die "ld.lld not found"
 log "Toolchain: $(clang --version | head -1)"
 log "Root flavor: KSU=$KSU MODE=$KSU_MODE"
 
-# --------------------------------------------------------- KSU source
+# ---------------------------------------------------------
+# Generic manager source resolver
+# ---------------------------------------------------------
 
-KSU_SRC=""
+resolve_source() {
+    local source="$1"
+    local repo="$2"
+    local override="$3"
+    local branch="${4:-}"
+    local source_type="$5"
 
-fetch_ksu() {
-    KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
+    if [ ! -d "$source/.git" ]; then
+        [ ! -e "$source" ] || rm -rf "$source"
 
-    if [ "$KSU" = sukisu ]; then
-        if [ ! -d "$KSU_SRC/.git" ]; then
-            log "Cloning SukiSU-Nova branch $KSU_BRANCH"
-            git clone --quiet --single-branch \
-                --branch "$KSU_BRANCH" "$KSU_REPO" "$KSU_SRC"
-        else
-            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
-            git -C "$KSU_SRC" fetch --quiet origin "$KSU_BRANCH"
-        fi
-
-        git -C "$KSU_SRC" checkout --quiet -B "$KSU_BRANCH" "$KSU_REF"
-
-    elif [ "$KSU" = next ]; then
-        if [ ! -d "$KSU_SRC/.git" ]; then
-            log "Cloning KernelSU-Next SUSFS branch: $KSU_BRANCH"
-            git clone --quiet --single-branch \
-                --branch "$KSU_BRANCH" "$KSU_REPO" "$KSU_SRC"
-        else
-            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
-            git -C "$KSU_SRC" fetch --quiet origin "$KSU_BRANCH"
-        fi
-
-        git -C "$KSU_SRC" checkout --quiet "$KSU_REF"
-
-    else
-        if [ ! -d "$KSU_SRC/.git" ]; then
-            log "Cloning $KSU_DIRNAME"
-            git clone --quiet "$KSU_REPO" "$KSU_SRC"
-        else
-            git -C "$KSU_SRC" remote set-url origin "$KSU_REPO"
-        fi
-
-        git -C "$KSU_SRC" fetch --quiet --tags origin
-        git -C "$KSU_SRC" checkout --quiet "$KSU_REF"
+        log "Cloning source: $repo"
+        git clone --quiet "$repo" "$source"
     fi
 
-    log "$KSU_DIRNAME: $(git -C "$KSU_SRC" describe --tags --always)"
+    git -C "$source" remote set-url origin "$repo"
+
+    log "Fetching latest source information"
+
+    git -C "$source" fetch --quiet --force --tags origin
+
+    if [ -n "$branch" ]; then
+        git -C "$source" fetch --quiet --force origin \
+            "+refs/heads/$branch:refs/remotes/origin/$branch"
+    fi
+
+    if [ -n "$override" ]; then
+        log "Using manually selected ref: $override"
+
+        git -C "$source" checkout --quiet "$override"
+
+    elif [ "$source_type" = "branch" ]; then
+        [ -n "$branch" ] || die "Branch name is missing"
+
+        git -C "$source" checkout --quiet -B "$branch" \
+            "refs/remotes/origin/$branch"
+
+        log "Tracking latest branch: $branch"
+
+    elif [ "$source_type" = "release" ]; then
+        local latest_tag
+
+        latest_tag="$(
+            git -C "$source" tag --list |
+            grep -E '^v?[0-9]+(\.[0-9]+)*$' |
+            sort -V |
+            tail -n1 || true
+        )"
+
+        [ -n "$latest_tag" ] || die "No stable release tag found for $repo"
+
+        git -C "$source" checkout --quiet "$latest_tag"
+
+        log "Selected latest stable release: $latest_tag"
+    else
+        die "Unknown source type: $source_type"
+    fi
+
+    log "Selected version: $(git -C "$source" describe --tags --always)"
+    log "Selected commit: $(git -C "$source" rev-parse HEAD)"
 }
 
-bash "$ROOT/scripts/resolve_manager_ref.sh" \
-    "$KSU" "$KSU_SRC" "${KSU_REF:-}"
-# --------------------------------------------------------- hooks
+# ---------------------------------------------------------
+# Built-in integration hooks
+# ---------------------------------------------------------
 
 restore_hooks() {
     sed -i '/^obj-$(CONFIG_KSU) += kernelsu\/$/d' \
@@ -159,6 +195,11 @@ remove_builtin() {
 }
 
 setup_builtin() {
+    [ -d "$KSU_SRC/kernel" ] || \
+        die "Root kernel directory not found: $KSU_SRC/kernel"
+
+    remove_builtin
+
     ln -sfn "../$KSU_DIRNAME/kernel" \
         "$KERNEL_DIR/drivers/kernelsu"
 
@@ -173,98 +214,95 @@ setup_builtin() {
         "$KERNEL_DIR/drivers/Kconfig"
 }
 
-# --------------------------------------------------------- FinaSU
+# ---------------------------------------------------------
+# Root source selection
+# ---------------------------------------------------------
 
-setup_finasu() {
-    FINASU_SRC="$ROOT/$FINASU_DIRNAME"
+KSU_SRC=""
+KSU_VERSION="none"
+KSU_COMMIT="none"
 
-    remove_builtin
+case "$KSU" in
+    sukisu)
+        KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 
-    if [ ! -d "$FINASU_SRC/.git" ]; then
-    git clone --quiet "$FINASU_REPO" "$FINASU_SRC"
-   fi
+        resolve_source \
+            "$KSU_SRC" \
+            "$KSU_REPO" \
+            "$KSU_REF" \
+            "$KSU_BRANCH" \
+            branch
 
-    git -C "$FINASU_SRC" remote set-url origin "$FINASU_REPO"
+        setup_builtin
+        ;;
 
-    bash "$ROOT/scripts/resolve_manager_ref.sh" \
-    finasu "$FINASU_SRC" "${FINASU_REF:-}"
+    next)
+        KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 
-    [ -f "$FINASU_SRC/kernel/setup.sh" ] || \
-        die "FinaSU kernel/setup.sh not found"
+        resolve_source \
+            "$KSU_SRC" \
+            "$KSU_REPO" \
+            "$KSU_REF" \
+            "$KSU_BRANCH" \
+            branch
 
-    log "FinaSU source: $(git -C "$FINASU_SRC" describe --tags --always)"
+        setup_builtin
+        ;;
 
-    trap restore_hooks EXIT
+    finasu)
+        KSU_SRC="$ROOT/$FINASU_DIRNAME"
 
-    log "Running official FinaSU kernel setup"
+        resolve_source \
+            "$KSU_SRC" \
+            "$FINASU_REPO" \
+            "$FINASU_REF" \
+            "" \
+            release
 
-    (
-        cd "$KERNEL_DIR"
-        FINASU_DIR="$FINASU_SRC" \
-            "$FINASU_SRC/kernel/setup.sh" --dir "$FINASU_SRC"
-    )
-}
+        [ -f "$KSU_SRC/kernel/setup.sh" ] || \
+            die "FinaSU kernel/setup.sh not found"
 
-# --------------------------------------------------------- KazeSU
+        log "Running official FinaSU kernel setup"
 
-setup_kazesu() {
-    log "Setting up KazeSU from official GitHub repository"
+        (
+            cd "$KERNEL_DIR"
+            FINASU_DIR="$KSU_SRC" \
+                "$KSU_SRC/kernel/setup.sh" --dir "$KSU_SRC"
+        )
 
-    remove_builtin
+        trap restore_hooks EXIT
+        ;;
 
-    KAZESU_REPO="https://github.com/KazeSU/KazeSU.git"
-    KAZESU_SRC="$KERNEL_DIR/KernelSU"
+    kazesu)
+        KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 
-    if [ -d "$KAZESU_SRC/.git" ]; then
-        log "Updating existing KazeSU source"
-        git -C "$KAZESU_SRC" remote set-url origin "$KAZESU_REPO"
-        git -C "$KAZESU_SRC" fetch --quiet --tags origin
-    else
-        rm -rf "$KAZESU_SRC"
-        log "Cloning KazeSU from GitHub"
-        git clone --quiet "$KAZESU_REPO" "$KAZESU_SRC"
-    fi
+        resolve_source \
+            "$KSU_SRC" \
+            "$KAZESU_REPO" \
+            "$KAZESU_REF" \
+            "" \
+            release
 
-    if [ -n "$KAZESU_REF" ]; then
-        log "Checking out KazeSU ref: $KAZESU_REF"
-        git -C "$KAZESU_SRC" checkout --quiet "$KAZESU_REF"
-    else
-        LATEST_TAG=$(git -C "$KAZESU_SRC" tag --sort=-version:refname | head -n1)
+        setup_builtin
+        ;;
 
-        if [ -n "$LATEST_TAG" ]; then
-            log "Using latest KazeSU tag: $LATEST_TAG"
-            git -C "$KAZESU_SRC" checkout --quiet "$LATEST_TAG"
-        else
-            log "No tags found; using the default GitHub branch"
-        fi
-    fi
+    none)
+        remove_builtin
+        ;;
+esac
 
-    [ -d "$KAZESU_SRC/kernel" ] || \
-        die "KazeSU kernel directory not found"
+if [ "$KSU" != none ]; then
+    KSU_COMMIT="$(git -C "$KSU_SRC" rev-parse HEAD)"
+    KSU_VERSION="$(git -C "$KSU_SRC" describe --tags --always)"
 
-    log "KazeSU version: $(git -C "$KAZESU_SRC" describe --tags --always)"
-
-    setup_builtin
-
-    log "KazeSU built-in integration completed"
-}
-
-# --------------------------------------------------------- select integration
-
-if [ "$KSU" = finasu ]; then
-    setup_finasu
-    KSU_SRC="$ROOT/$FINASU_DIRNAME"
-elif [ "$KSU" = kazesu ]; then
-    setup_kazesu
-    KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
-elif [ "$KSU" = none ]; then
-    remove_builtin
-else
-    fetch_ksu
-    setup_builtin
+    log "Root manager: $KSU_LABEL"
+    log "Root version: $KSU_VERSION"
+    log "Root commit: $KSU_COMMIT"
 fi
 
-# --------------------------------------------------------- SUSFS preparation
+# ---------------------------------------------------------
+# SUSFS preparation
+# ---------------------------------------------------------
 
 SUSFS_ENABLED=0
 
@@ -286,7 +324,9 @@ if [ "$SUSFS_ENABLED" = 1 ]; then
         "$KERNEL_DIR" "$KSU_SRC" "$KSU"
 fi
 
-# --------------------------------------------------------- build arguments
+# ---------------------------------------------------------
+# Build arguments
+# ---------------------------------------------------------
 
 MAKE_ARGS=(
     -C "$KERNEL_DIR"
@@ -315,7 +355,9 @@ export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-a14xm}"
 
 mkdir -p "$BUILD_OBJ" "$DIST"
 
-# --------------------------------------------------------- configuration
+# ---------------------------------------------------------
+# Configuration fragments
+# ---------------------------------------------------------
 
 FRAGMENTS=(
     "$KERNEL_DIR/arch/arm64/configs/gki_defconfig"
@@ -348,6 +390,10 @@ fi
 
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
 
+for fragment in "${FRAGMENTS[@]}"; do
+    [ -f "$fragment" ] || die "Config fragment not found: $fragment"
+done
+
 log "Generating kernel configuration"
 
 KCONFIG_CONFIG="$BUILD_OBJ/.config" \
@@ -356,13 +402,17 @@ KCONFIG_CONFIG="$BUILD_OBJ/.config" \
 
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
 
-echo "==> Performance config verification"
+# ---------------------------------------------------------
+# Configuration verification
+# ---------------------------------------------------------
+
+log "Performance config verification"
 
 for cfg in CPU_FREQ_GOV_SCHEDUTIL CPU_FREQ_GOV_PERFORMANCE PSI UCLAMP_TASK UCLAMP_TASK_GROUP SCHEDSTATS; do
     "$KERNEL_DIR/scripts/config" --file "$BUILD_OBJ/.config" --state "$cfg"
 done
 
-echo "==> Validating kernel configuration..."
+log "Validating kernel configuration"
 
 bash "$ROOT/scripts/check_kernel_config.sh" \
     "$BUILD_OBJ/.config" "$KSU" "$SUSFS_ENABLED"
@@ -397,6 +447,7 @@ case "$KSU" in
             check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
         ;;
+
     sukisu)
         check_cfg KSU y
         check_cfg SECURITY_DEFEX n
@@ -407,16 +458,14 @@ case "$KSU" in
             check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
         ;;
+
     kazesu)
         check_cfg KSU y
         check_cfg KPM y
         check_cfg KALLSYMS_ALL y
         check_cfg SECURITY_DEFEX n
         ;;
-    none)
-        check_cfg KSU undef
-        ;;
-       
+
     next)
         check_cfg KSU y
         check_cfg SECURITY_DEFEX n
@@ -426,11 +475,15 @@ case "$KSU" in
             check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
         ;;
-    *)
-        check_cfg KSU y
-        check_cfg SECURITY_DEFEX n
+
+    none)
+        check_cfg KSU undef
         ;;
 esac
+
+# ---------------------------------------------------------
+# Config-only mode
+# ---------------------------------------------------------
 
 if [ "${CONFIG_ONLY:-0}" = 1 ]; then
     cp "$BUILD_OBJ/.config" "$DIST/kernel.config"
@@ -438,7 +491,9 @@ if [ "${CONFIG_ONLY:-0}" = 1 ]; then
     exit 0
 fi
 
-# --------------------------------------------------------- kernel build
+# ---------------------------------------------------------
+# Kernel build
+# ---------------------------------------------------------
 
 log "Building Image with $JOBS jobs"
 
@@ -454,10 +509,12 @@ if command -v lz4 >/dev/null; then
         "$DIST/Image" "$DIST/Image.lz4" >/dev/null
 fi
 
-RELEASE=$(cat "$BUILD_OBJ/include/config/kernel.release")
+RELEASE="$(cat "$BUILD_OBJ/include/config/kernel.release")"
 echo "$RELEASE" > "$DIST/kernel.release"
 
-# --------------------------------------------------------- build manifest
+# ---------------------------------------------------------
+# Build manifest
+# ---------------------------------------------------------
 
 get_revision() {
     local dir="$1"
@@ -476,14 +533,19 @@ get_revision() {
     echo "Android target: 15"
     echo "Kernel target: 6.6"
     echo "Root flavor: $KSU"
+    echo "Root version: $KSU_VERSION"
+    echo "Root source revision: $KSU_COMMIT"
     echo "SUSFS enabled: $SUSFS_ENABLED"
     echo "Kernel release: $RELEASE"
     echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
     echo "Device modules revision: $(get_revision "$DM_DIR")"
     echo "Compiler: $(clang --version | head -n1)"
     echo "Build date UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "GitHub run number: ${GITHUB_RUN_NUMBER:-local}"
+    echo "GitHub run attempt: ${GITHUB_RUN_ATTEMPT:-local}"
     echo "Config SHA256:"
     sha256sum "$BUILD_OBJ/.config"
 } > "$DIST/build-manifest.txt"
 
 log "Build manifest generated: $DIST/build-manifest.txt"
+log "Build completed successfully"
