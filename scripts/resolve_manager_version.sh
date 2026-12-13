@@ -46,7 +46,7 @@ TAG="$(git -C "$SOURCE" describe --tags --exact-match HEAD 2>/dev/null || true)"
 if [[ -n "$TAG" ]]; then
     VERSION="$TAG"
 else
-    VERSION="commit-${SHORT_COMMIT}"
+    VERSION="branch-commit-${SHORT_COMMIT}"
 fi
 
 echo "ROOT_LABEL=$LABEL"
