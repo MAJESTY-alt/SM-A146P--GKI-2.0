@@ -1,0 +1,234 @@
+
+name: Audit Android 15 ACK 6.6.127 source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Compare current kernel with ACK 6.6.127
+    runs-on: ubuntu-24.04
+
+    env:
+      ACK_TAG: android15-6.6-2026-04_r1
+      CURRENT_KERNEL: kernel-6.6
+
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check current kernel source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ ! -d "$CURRENT_KERNEL" ]; then
+            echo "::error::Kernel directory '$CURRENT_KERNEL' was not found."
+            exit 1
+          fi
+
+          echo "Current kernel directory: $CURRENT_KERNEL"
+          echo "Current kernel version:"
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' "$CURRENT_KERNEL/Makefile" || true
+
+      - name: Download Android Common Kernel 6.6.127
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git clone \
+            --depth 1 \
+            --branch "$ACK_TAG" \
+            https://android.googlesource.com/kernel/common.git \
+            ack-6.6.127
+
+          echo "Target ACK version:"
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' ack-6.6.127/Makefile
+
+      - name: Compare source trees
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          current = Path(os.environ["CURRENT_KERNEL"])
+          target = Path("ack-6.6.127")
+          report = Path("ack-6.6.127-audit.md")
+          csv_file = Path("ack-6.6.127-audit.csv")
+
+          excluded_dirs = {
+              ".git", "out", "build", "dist",
+              "__pycache__", ".cache",
+          }
+
+          excluded_names = {
+              ".config", "Module.symvers", "modules.order",
+              "System.map", "vmlinux",
+          }
+
+          excluded_suffixes = {
+              ".o", ".a", ".so", ".ko", ".pyc",
+              ".dtb", ".dtbo", ".cmd",
+          }
+
+          def ignored(path):
+              if any(part in excluded_dirs for part in path.parts):
+                  return True
+              if path.name in excluded_names:
+                  return True
+              if path.suffix in excluded_suffixes:
+                  return True
+              return False
+
+          def sha256(path):
+              digest = hashlib.sha256()
+              with path.open("rb") as file:
+                  for chunk in iter(lambda: file.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              return digest.hexdigest()
+
+          def collect(root):
+              result = {}
+              for path in root.rglob("*"):
+                  if not path.is_file():
+                      continue
+
+                  relative = path.relative_to(root)
+
+                  if ignored(relative):
+                      continue
+
+                  result[relative.as_posix()] = sha256(path)
+
+              return result
+
+          current_files = collect(current)
+          target_files = collect(target)
+
+          current_paths = set(current_files)
+          target_paths = set(target_files)
+
+          added = sorted(current_paths - target_paths)
+          missing = sorted(target_paths - current_paths)
+
+          common = current_paths & target_paths
+          modified = sorted(
+              path for path in common
+              if current_files[path] != target_files[path]
+          )
+
+          unchanged = len(common) - len(modified)
+
+          def read_version(root):
+              makefile = root / "Makefile"
+              values = {}
+
+              for line in makefile.read_text(
+                  errors="replace"
+              ).splitlines():
+                  if "=" not in line:
+                      continue
+
+                  key, value = line.split("=", 1)
+                  key = key.strip()
+                  value = value.strip()
+
+                  if key in {"VERSION", "PATCHLEVEL", "SUBLEVEL"}:
+                      values[key] = value
+
+              return ".".join(
+                  values.get(key, "?")
+                  for key in ("VERSION", "PATCHLEVEL", "SUBLEVEL")
+              )
+
+          current_version = read_version(current)
+          target_version = read_version(target)
+
+          lines = [
+              "# Android 15 ACK 6.6.127 Source Audit",
+              "",
+              f"- Current source version: `{current_version}`",
+              f"- Target ACK version: `{target_version}`",
+              f"- Target tag: `{os.environ['ACK_TAG']}`",
+              f"- Current source path: `{current}`",
+              "",
+              "## Summary",
+              "",
+              f"- Current source files: {len(current_files)}",
+              f"- Target ACK files: {len(target_files)}",
+              f"- Modified files: {len(modified)}",
+              f"- Present only in current source: {len(added)}",
+              f"- Missing from current source: {len(missing)}",
+              f"- Identical files: {unchanged}",
+              "",
+              "> This is a file-content comparison, not a patch compatibility "
+              "or bootability test. Differences may include Samsung and "
+              "MediaTek customizations.",
+              "",
+          ]
+
+          sections = [
+              ("Modified files", modified),
+              ("Only in current source", added),
+              ("Missing from current source", missing),
+          ]
+
+          for title, paths in sections:
+              lines.extend([f"## {title}", ""])
+
+              if not paths:
+                  lines.extend(["None.", ""])
+                  continue
+
+              for path in paths:
+                  lines.append(f"- `{path}`")
+
+              lines.append("")
+
+          report.write_text("\n".join(lines) + "\n")
+
+          with csv_file.open("w", encoding="utf-8") as file:
+              file.write("status,path\n")
+
+              for status, paths in (
+                  ("modified", modified),
+                  ("only_in_current", added),
+                  ("missing_from_current", missing),
+                  ("identical", sorted(
+                      path for path in common
+                      if current_files[path] == target_files[path]
+                  )),
+              ):
+                  for path in paths:
+                      file.write(f'"{status}","{path}"\n')
+
+          print("========== SOURCE AUDIT ==========")
+          print(f"Current source: {current_version}")
+          print(f"Target ACK:     {target_version}")
+          print(f"Modified:       {len(modified)}")
+          print(f"Only current:   {len(added)}")
+          print(f"Missing:        {len(missing)}")
+          print(f"Identical:      {unchanged}")
+          print("==================================")
+          print(f"Report: {report}")
+          print(f"CSV:    {csv_file}")
+          PY
+
+      - name: Upload audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACK-6.6.127-source-audit
+          path: |
+            ack-6.6.127-audit.md
+            ack-6.6.127-audit.csv
+          if-no-files-found: error
+          retention-days: 14
