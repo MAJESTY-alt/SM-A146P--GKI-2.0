@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
 # Root flavors: KernelSU-Next, FinaSU, SukiSU-Nova, KazeSU, none.
@@ -57,6 +56,7 @@ JOBS="${JOBS:-$(nproc)}"
 OUT_DIR="${OUT_DIR:-$ROOT/out}"
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-}"
 EXTRA_CONFIG="${EXTRA_CONFIG:-}"
+KERNEL_VERSION="${KERNEL_VERSION:-6.6.127}"
 
 BUILD_OBJ="$OUT_DIR/obj"
 DIST="$OUT_DIR/dist"
@@ -77,16 +77,55 @@ die() {
 [ -d "$KERNEL_DIR" ] || die "Kernel source not found: $KERNEL_DIR"
 [ -d "$DM_DIR" ] || die "Device modules source not found: $DM_DIR"
 
-# ---------------------------------------------------------
-# Kernel branding
-# ---------------------------------------------------------
-
+# Record the checked-out source identity BEFORE the intentional version metadata edit.
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD)"
-
 KERNEL_DIRTY=""
 if [ -n "$(git -C "$KERNEL_DIR" status --porcelain --untracked-files=no)" ]; then
     KERNEL_DIRTY="-dirty"
 fi
+
+# ---------------------------------------------------------
+# Kernel version metadata override
+# ---------------------------------------------------------
+# This changes only VERSION/PATCHLEVEL/SUBLEVEL in the checked-out kernel
+# Makefile for this CI build. It does NOT fetch, replace, or patch kernel source.
+
+if [[ ! "$KERNEL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    die "Invalid KERNEL_VERSION '$KERNEL_VERSION' (expected format: 6.6.127)"
+fi
+
+KERNEL_MAKEFILE="$KERNEL_DIR/Makefile"
+[ -f "$KERNEL_MAKEFILE" ] || die "Kernel Makefile not found: $KERNEL_MAKEFILE"
+
+KERNEL_SOURCE_VERSION="$(awk '
+    /^VERSION = / { major = $3 }
+    /^PATCHLEVEL = / { minor = $3 }
+    /^SUBLEVEL = / { patch = $3 }
+    END {
+        if (major == "" || minor == "" || patch == "") exit 1
+        print major "." minor "." patch
+    }
+' "$KERNEL_MAKEFILE")" || die "Could not read original kernel version metadata"
+
+for setting in VERSION PATCHLEVEL SUBLEVEL; do
+    count="$(grep -Ec "^${setting} = [0-9]+$" "$KERNEL_MAKEFILE" || true)"
+    [ "$count" = "1" ] || die "Expected exactly one '${setting} = number' entry in $KERNEL_MAKEFILE"
+done
+
+IFS='.' read -r KERNEL_MAJOR KERNEL_MINOR KERNEL_PATCH <<< "$KERNEL_VERSION"
+sed -i -E \
+    -e "s/^VERSION = [0-9]+$/VERSION = ${KERNEL_MAJOR}/" \
+    -e "s/^PATCHLEVEL = [0-9]+$/PATCHLEVEL = ${KERNEL_MINOR}/" \
+    -e "s/^SUBLEVEL = [0-9]+$/SUBLEVEL = ${KERNEL_PATCH}/" \
+    "$KERNEL_MAKEFILE"
+
+log "Kernel source metadata before override: $KERNEL_SOURCE_VERSION"
+log "Kernel version metadata for this build: $KERNEL_VERSION"
+log "Kernel source tree and Git commit are unchanged"
+
+# ---------------------------------------------------------
+# Kernel branding
+# ---------------------------------------------------------
 
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX#-}"
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-MAJESTY}"
@@ -143,7 +182,6 @@ resolve_source() {
 
     if [ -n "$override" ]; then
         log "Using manually selected ref: $override"
-
         git -C "$source" checkout --quiet "$override"
 
     elif [ "$source_type" = "branch" ]; then
@@ -167,7 +205,6 @@ resolve_source() {
         [ -n "$latest_tag" ] || die "No stable release tag found for $repo"
 
         git -C "$source" checkout --quiet "$latest_tag"
-
         log "Selected latest stable release: $latest_tag"
     else
         die "Unknown source type: $source_type"
@@ -258,6 +295,12 @@ case "$KSU" in
             "$FINASU_REF" \
             "" \
             release
+
+        if [ -z "$FINASU_REF" ]; then
+            FINASU_TAG="$(git -C "$KSU_SRC" describe --tags --exact-match HEAD 2>/dev/null || true)"
+            [ -n "$FINASU_TAG" ] || die "Automatic FinaSU selection did not resolve to an exact release tag"
+            log "Automatic FinaSU release selected: $FINASU_TAG"
+        fi
 
         [ -f "$KSU_SRC/kernel/setup.sh" ] || \
             die "FinaSU kernel/setup.sh not found"
@@ -532,6 +575,8 @@ get_revision() {
     echo "Platform: MT6833"
     echo "Android target: 15"
     echo "Kernel target: 6.6"
+    echo "Kernel version metadata: $KERNEL_VERSION"
+    echo "Kernel source version before metadata override: $KERNEL_SOURCE_VERSION"
     echo "Root flavor: $KSU"
     echo "Root version: $KSU_VERSION"
     echo "Root source revision: $KSU_COMMIT"
