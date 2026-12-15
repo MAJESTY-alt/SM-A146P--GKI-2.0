@@ -1,0 +1,333 @@
+
+name: Audit ACK 6.6.127 Focused Source Diffs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  focused-diff:
+    name: Generate focused source diffs
+    runs-on: ubuntu-24.04
+
+    env:
+      ACK_TAG: android15-6.6-2026-04_r1
+      CURRENT_KERNEL: kernel-6.6
+
+    steps:
+      - name: Checkout current branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Verify current source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ ! -f "$CURRENT_KERNEL/Makefile" ]; then
+            echo "::error::Kernel source not found: $CURRENT_KERNEL"
+            exit 1
+          fi
+
+          echo "Current branch: $GITHUB_REF_NAME"
+          echo "Current commit: $(git rev-parse HEAD)"
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' \
+            "$CURRENT_KERNEL/Makefile"
+
+      - name: Download Android 15 ACK 6.6.127
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git clone \
+            --depth 1 \
+            --branch "$ACK_TAG" \
+            https://android.googlesource.com/kernel/common.git \
+            ack-6.6.127
+
+          echo "Target source:"
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' \
+            ack-6.6.127/Makefile
+
+      - name: Generate focused diffs
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 <<'PY'
+          import os
+          import hashlib
+          import difflib
+          from pathlib import Path
+          from collections import Counter
+
+          current = Path(os.environ["CURRENT_KERNEL"])
+          target = Path("ack-6.6.127")
+          output = Path("focused-ack-diffs")
+          output.mkdir(exist_ok=True)
+
+          categories = {
+              "samsung": [],
+              "mediatek": [],
+              "gki-abi": [],
+              "root-integration": [],
+          }
+
+          def classify(path):
+              p = path.lower()
+              result = []
+
+              if (
+                  "samsung" in p
+                  or "/sec_" in p
+                  or p.startswith("security/samsung/")
+              ):
+                  result.append("samsung")
+
+              if (
+                  "mediatek" in p
+                  or "mt6833" in p
+                  or "mtk_" in p
+                  or p.startswith("arch/arm64/boot/dts/mediatek/")
+              ):
+                  result.append("mediatek")
+
+              if (
+                  p.startswith("android/abi_gki")
+                  or p.startswith("arch/arm64/configs/")
+                  or p.startswith("build.config")
+                  or "abi_gki" in p
+              ):
+                  result.append("gki-abi")
+
+              if any(
+                  term in p
+                  for term in (
+                      "susfs",
+                      "kernelsu",
+                      "finasu",
+                      "sukisu",
+                      "kazesu",
+                  )
+              ):
+                  result.append("root-integration")
+
+              return result
+
+          excluded_dirs = {
+              ".git",
+              "__pycache__",
+              ".cache",
+              "out",
+              "build",
+          }
+
+          excluded_suffixes = {
+              ".o", ".a", ".so", ".ko", ".pyc",
+              ".dtb", ".dtbo", ".cmd",
+          }
+
+          def collect(root):
+              result = {}
+
+              for base, dirs, files in os.walk(root):
+                  dirs[:] = [
+                      d for d in dirs
+                      if d not in excluded_dirs
+                  ]
+
+                  for filename in files:
+                      path = Path(base) / filename
+                      relative = path.relative_to(root)
+                      rel = relative.as_posix()
+
+                      if path.suffix in excluded_suffixes:
+                          continue
+
+                      result[rel] = path
+
+              return result
+
+          def digest(path):
+              h = hashlib.sha256()
+
+              with path.open("rb") as f:
+                  for chunk in iter(
+                      lambda: f.read(1024 * 1024), b""
+                  ):
+                      h.update(chunk)
+
+              return h.hexdigest()
+
+          def read_text(path):
+              if path is None:
+                  return []
+
+              data = path.read_bytes()
+
+              if b"\0" in data:
+                  return None
+
+              try:
+                  return data.decode("utf-8").splitlines(
+                      keepends=True
+                  )
+              except UnicodeDecodeError:
+                  return None
+
+          current_files = collect(current)
+          target_files = collect(target)
+
+          all_paths = sorted(
+              set(current_files) | set(target_files)
+          )
+
+          summary = Counter()
+          report_lines = [
+              "# Focused Android 15 ACK 6.6.127 Diff Report",
+              "",
+              f"- Current branch: {os.environ.get('GITHUB_REF_NAME')}",
+              f"- Current commit: {os.environ.get('GITHUB_SHA')}",
+              f"- Target ACK tag: {os.environ['ACK_TAG']}",
+              "",
+              "This report compares selected files in the current",
+              "kernel tree against the Android Common Kernel tag.",
+              "It does not modify either source tree.",
+              "",
+          ]
+
+          for category in categories:
+              categories[category] = []
+
+          for rel in all_paths:
+              matched = classify(rel)
+
+              if not matched:
+                  continue
+
+              old_path = current_files.get(rel)
+              new_path = target_files.get(rel)
+
+              if old_path is None:
+                  status = "added_in_ack"
+              elif new_path is None:
+                  status = "only_in_current"
+              elif digest(old_path) != digest(new_path):
+                  status = "modified"
+              else:
+                  continue
+
+              for category in matched:
+                  categories[category].append(
+                      (rel, old_path, new_path, status)
+                  )
+
+          for category, entries in categories.items():
+              patch_path = output / f"{category}.patch"
+              binary_path = output / f"{category}-binary-files.txt"
+
+              patch_count = 0
+              binary_count = 0
+              status_counts = Counter()
+
+              with patch_path.open(
+                  "w", encoding="utf-8", errors="replace"
+              ) as patch, binary_path.open(
+                  "w", encoding="utf-8"
+              ) as binary:
+
+                  patch.write(
+                      f"# {category} source differences\n"
+                  )
+
+                  for rel, old_path, new_path, status in entries:
+                      status_counts[status] += 1
+                      old_lines = read_text(old_path)
+                      new_lines = read_text(new_path)
+
+                      if old_lines is None or new_lines is None:
+                          binary.write(
+                              f"{status}: {rel}\n"
+                          )
+                          binary_count += 1
+                          continue
+
+                      old_label = (
+                          f"current/{rel}"
+                          if old_path else "/dev/null"
+                      )
+
+                      new_label = (
+                          f"ack-6.6.127/{rel}"
+                          if new_path else "/dev/null"
+                      )
+
+                      diff = difflib.unified_diff(
+                          old_lines,
+                          new_lines,
+                          fromfile=old_label,
+                          tofile=new_label,
+                          n=5,
+                      )
+
+                      diff_text = "".join(diff)
+
+                      if diff_text:
+                          patch.write(
+                              f"\n# STATUS: {status}\n"
+                          )
+                          patch.write(diff_text)
+                          patch_count += 1
+
+              summary[category] = len(entries)
+
+              report_lines.extend([
+                  f"## {category}",
+                  "",
+                  f"- Different files: {len(entries)}",
+                  f"- Text diffs generated: {patch_count}",
+                  f"- Binary files listed separately: {binary_count}",
+                  f"- Modified: {status_counts['modified']}",
+                  f"- Only in current: {status_counts['only_in_current']}",
+                  f"- Added in ACK: {status_counts['added_in_ack']}",
+                  f"- Patch: `{category}.patch`",
+                  f"- Binary list: `{category}-binary-files.txt`",
+                  "",
+              ])
+
+          report_lines.extend([
+              "## Important limitations",
+              "",
+              "- Identical files are omitted.",
+              "- Binary files are listed, not decoded.",
+              "- This is a source comparison, not a compatibility test.",
+              "- A file existing only in the current tree does not",
+              "  automatically mean it must be ported.",
+              "- Device module repositories outside kernel-6.6 are",
+              "  not included in this comparison.",
+              "",
+          ])
+
+          (output / "README.md").write_text(
+              "\n".join(report_lines),
+              encoding="utf-8",
+          )
+
+          print("========== FOCUSED DIFF SUMMARY ==========")
+
+          for category, entries in categories.items():
+              print(f"{category}: {len(entries)} differing files")
+
+          print("==========================================")
+          PY
+
+      - name: Upload focused diff reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACK-6.6.127-focused-diffs
+          path: focused-ack-diffs/
+          if-no-files-found: error
+          retention-days: 14
