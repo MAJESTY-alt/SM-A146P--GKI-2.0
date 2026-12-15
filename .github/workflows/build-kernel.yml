@@ -1,4 +1,3 @@
-
 name: Build kernel / KernelSU
 
 on:
@@ -45,7 +44,7 @@ on:
         default: ""
 
       finasu_ref:
-        description: "Optional SukiSU-Nova or KernelSU-Next ref (empty = latest integration branch)"
+        description: "Optional FinaSU tag or commit (empty = latest stable release)"
         default: ""
 
       kazesu_ref:
@@ -192,6 +191,7 @@ jobs:
           KSU_REF: ${{ inputs.ksu_ref }}
           FINASU_REF: ${{ inputs.finasu_ref }}
           KAZESU_REF: ${{ inputs.kazesu_ref }}
+          KERNEL_VERSION: "6.6.127"
           SKIP_SUSFS: "0"
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
@@ -258,11 +258,23 @@ jobs:
           KERNEL_VERSION="${KREL%%-*}"
           KERNEL_SUFFIX="${KREL##*-}"
 
-          CI_VERSION="${GITHUB_RUN_NUMBER}"
+          if [ "$ROOT_LABEL" = "FINASU" ]; then
+            # FinaSU's selected Git tag is the source of truth for its version.
+            FINASU_VERSION="${ROOT_VERSION#v}"
+            FINASU_VERSION="${FINASU_VERSION//\//-}"
+            FINASU_VERSION="${FINASU_VERSION// /-}"
 
-          CI_ATTEMPT="${GITHUB_RUN_ATTEMPT}"
+            if [[ ! "$FINASU_VERSION" =~ ^[A-Za-z0-9.+-]+$ ]]; then
+              echo "Invalid FinaSU version for artifact name: $FINASU_VERSION"
+              exit 1
+            fi
 
-          AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-CI-${CI_VERSION}-A${CI_ATTEMPT}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+            AK3_FILENAME="SM-A146P-FINASU-BUILT-IN-GKI-${FINASU_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+          else
+            CI_VERSION="${GITHUB_RUN_NUMBER}"
+            CI_ATTEMPT="${GITHUB_RUN_ATTEMPT}"
+            AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-CI-${CI_VERSION}-A${CI_ATTEMPT}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+          fi
 
           {
             echo "ROOT_LABEL=$ROOT_LABEL"
