@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -41,12 +40,18 @@ fi
 
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
 SHORT_COMMIT="$(git -C "$SOURCE" rev-parse --short=12 HEAD)"
-TAG="$(git -C "$SOURCE" describe --tags --exact-match HEAD 2>/dev/null || true)"
 
-if [[ -n "$TAG" ]]; then
-    VERSION="$TAG"
+if [[ "$FLAVOR" == "finasu" ]]; then
+    # Match FinaSU's own kernel Kbuild version source: nearest Git tag + commit.
+    # A normal automatic release checkout resolves directly to e.g. v2.0.4.
+    VERSION="$(git -C "$SOURCE" describe --tags --always)"
 else
-    VERSION="branch-commit-${SHORT_COMMIT}"
+    TAG="$(git -C "$SOURCE" describe --tags --exact-match HEAD 2>/dev/null || true)"
+    if [[ -n "$TAG" ]]; then
+        VERSION="$TAG"
+    else
+        VERSION="branch-commit-${SHORT_COMMIT}"
+    fi
 fi
 
 echo "ROOT_LABEL=$LABEL"
