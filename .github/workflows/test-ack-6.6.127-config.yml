@@ -1,0 +1,258 @@
+
+name: Test ACK 6.6.127 MT6833 Configuration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  config-test:
+    name: ACK 6.6.127 MT6833 config compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    env:
+      ACK_TAG: android15-6.6-2026-04_r1
+      CLANG_VERSION: r510928
+      CLANG_REF: android-15.0.0_r1
+
+    steps:
+      - name: Checkout current branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            bc bison flex libssl-dev libelf-dev \
+            lz4 cpio dwarves python3 git curl \
+            binutils-aarch64-linux-gnu
+
+      - name: Download Clang
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$HOME/clang"
+
+          curl -fL --retry 5 \
+            -o clang.tar.gz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
+
+          tar xzf clang.tar.gz -C "$HOME/clang"
+          rm clang.tar.gz
+
+          echo "$HOME/clang/bin" >> "$GITHUB_PATH"
+
+      - name: Clone ACK 6.6.127
+        run: |
+          set -euo pipefail
+
+          git clone --depth 1 \
+            --branch "$ACK_TAG" \
+            https://android.googlesource.com/kernel/common.git \
+            ack-kernel
+
+          echo "ACK version:"
+          grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL) =' \
+            ack-kernel/Makefile
+
+      - name: Verify device modules
+        run: |
+          set -euo pipefail
+
+          DM="$GITHUB_WORKSPACE/kernel/kernel_device_modules-6.6"
+
+          test -d "$DM"
+          test -s "$DM/arch/arm64/configs/mediatek-bazel_defconfig"
+          test -s "$DM/kernel/configs/mt6833_overlay.config"
+          test -s "$DM/kernel/configs/S96901AA1.config"
+          test -s "$DM/kernel/configs/S96901AA1_debug.config"
+
+          echo "Device module configuration files found."
+
+      - name: Merge MT6833 configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ACK="$GITHUB_WORKSPACE/ack-kernel"
+          DM="$GITHUB_WORKSPACE/kernel/kernel_device_modules-6.6"
+          OUT="$GITHUB_WORKSPACE/out/ack-config"
+
+          mkdir -p "$OUT"
+
+          FRAGMENTS=(
+            "$ACK/arch/arm64/configs/gki_defconfig"
+            "$DM/arch/arm64/configs/mediatek-bazel_defconfig"
+            "$DM/kernel/configs/mt6833_overlay.config"
+            "$DM/kernel/configs/S96901AA1.config"
+            "$DM/kernel/configs/S96901AA1_debug.config"
+          )
+
+          echo "Configuration fragments:"
+          printf '%s\n' "${FRAGMENTS[@]}"
+
+          for f in "${FRAGMENTS[@]}"; do
+            test -s "$f"
+          done
+
+          export ARCH=arm64
+          export LLVM=1
+          export LLVM_IAS=1
+          export CROSS_COMPILE=aarch64-linux-gnu-
+          export DEVICE_MODULES_REL_DIR="$DM"
+          export KCFLAGS="-D__ANDROID_COMMON_KERNEL__"
+
+          KCONFIG_CONFIG="$OUT/.config" \
+            "$ACK/scripts/kconfig/merge_config.sh" \
+            -m -O "$OUT" "${FRAGMENTS[@]}"
+
+          make -C "$ACK" \
+            O="$OUT" \
+            ARCH=arm64 \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            DEVICE_MODULES_REL_DIR="$DM" \
+            KCFLAGS="-D__ANDROID_COMMON_KERNEL__" \
+            olddefconfig
+
+          test -s "$OUT/.config"
+
+      - name: Audit MT6833 configuration results
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ACK="$GITHUB_WORKSPACE/ack-kernel"
+          OUT="$GITHUB_WORKSPACE/out/ack-config"
+          DM="$GITHUB_WORKSPACE/kernel/kernel_device_modules-6.6"
+
+          python3 <<'PY'
+          import re
+          import os
+          from pathlib import Path
+
+          ack = Path("ack-kernel")
+          out = Path("out/ack-config")
+          dm = Path("kernel/kernel_device_modules-6.6")
+
+          fragments = [
+              ack / "arch/arm64/configs/gki_defconfig",
+              dm / "arch/arm64/configs/mediatek-bazel_defconfig",
+              dm / "kernel/configs/mt6833_overlay.config",
+              dm / "kernel/configs/S96901AA1.config",
+              dm / "kernel/configs/S96901AA1_debug.config",
+          ]
+
+          requested = {}
+
+          for fragment in fragments:
+              for line in fragment.read_text(errors="replace").splitlines():
+                  match = re.match(
+                      r"^(CONFIG_[A-Z0-9_]+)=(.*)$", line
+                  )
+
+                  if match:
+                      requested[match.group(1)] = match.group(2)
+                      continue
+
+                  match = re.match(
+                      r"^# (CONFIG_[A-Z0-9_]+) is not set$", line
+                  )
+
+                  if match:
+                      requested[match.group(1)] = "n"
+
+          actual = {}
+
+          for line in (out / ".config").read_text(
+              errors="replace"
+          ).splitlines():
+              match = re.match(
+                  r"^(CONFIG_[A-Z0-9_]+)=(.*)$", line
+              )
+
+              if match:
+                  actual[match.group(1)] = match.group(2)
+                  continue
+
+              match = re.match(
+                  r"^# (CONFIG_[A-Z0-9_]+) is not set$", line
+              )
+
+              if match:
+                  actual[match.group(1)] = "n"
+
+          changed = []
+
+          for key, value in requested.items():
+              resolved = actual.get(key, "n")
+
+              if resolved != value:
+                  changed.append((key, value, resolved))
+
+          important = [
+              "CONFIG_ARCH_MEDIATEK",
+              "CONFIG_PINCTRL_MT6833",
+              "CONFIG_COMMON_CLK_MT6833",
+              "CONFIG_COMMON_CLK_MT6833_AUDIOSYS",
+              "CONFIG_MTK_GPU_MT6833_SUPPORT",
+              "CONFIG_MTK_CM_MGR_MT6833",
+              "CONFIG_MTK_PLAT_POWER_6833",
+              "CONFIG_MTK_COMBO_CHIP_CONSYS_6833",
+              "CONFIG_MTK_LEGACY_THERMAL",
+              "CONFIG_MTK_SOC_THERMAL_LVTS",
+              "CONFIG_WT_PROJECT_S96901AA1",
+              "CONFIG_SEC_INPUT_BOOSTER",
+              "CONFIG_MTK_ECCCI_DRIVER",
+          ]
+
+          lines = [
+              "# ACK 6.6.127 MT6833 Configuration Audit",
+              "",
+              f"- ACK tag: {os.environ['ACK_TAG']}",
+              f"- Requested symbols: {len(requested)}",
+              f"- Resolved symbols: {len(actual)}",
+              f"- Changed or unresolved requests: {len(changed)}",
+              "",
+              "## Important MT6833 symbols",
+              "",
+          ]
+
+          for key in important:
+              lines.append(
+                  f"- `{key}`: `{actual.get(key, 'undefined')}`"
+              )
+
+          lines.extend([
+              "",
+              "## Configuration differences",
+              "",
+          ])
+
+          for key, wanted, got in changed:
+              lines.append(
+                  f"- `{key}` requested `{wanted}`, resolved `{got}`"
+              )
+
+          Path("ack-config-audit.md").write_text(
+              "\n".join(lines) + "\n"
+          )
+
+          print("\n".join(lines))
+          PY
+
+      - name: Upload configuration audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: ACK-6.6.127-MT6833-CONFIG-AUDIT
+          path: |
+            ack-config-audit.md
+            out/ack-config/.config
+          if-no-files-found: error
+          retention-days: 14
