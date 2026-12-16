@@ -1,15 +1,26 @@
-          MAJESTY Custom Kernel
+<p align="center">
+  <strong>MAJESTY CUSTOM KERNEL</strong>
+  <br>
 
 <p align="center">
   <img src="docs/1796624250362.jpg" alt="MAJESTY Custom Kernel" width="100%">
 </p><p align="center">
   <strong>A custom GKI 2.0 kernel built by MAJESTY</strong>
 </p><p align="center">
-       •Samsung Galaxy A14 5G•
-                     • SM-A146P •            
-        
-          Linux 6.6.89
-          Linux 6.6.6.127
+ 
+<p align="center">
+  <strong>SAMSUNG GALAXY A14 5G</strong>
+  <br>          
+<p align="center">
+  <strong>SM-A146P</strong>
+  <br>
+  <p align="center">
+  <strong>KERNEL 6.6-89</strong>
+  <br>          
+   <p align="center">
+  <strong>KERNEL 6.6-127</strong>
+  <br>     
+          
 </p>-
 
 About
