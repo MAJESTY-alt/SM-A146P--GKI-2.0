@@ -4,7 +4,7 @@
 
 ![MAJESTY](https://raw.githubusercontent.com/MAJESTY-alt/SM-A146P--GKI-2.0/A146P-SUSFS-3-ROOT/docs/8f8dc2e3120033038fde7af0c3b3e940.gif) 
 </p><p align="center">
-  <strong> custom GKI 2.0 kernel built by MAJESTY</strong>
+  <strong> CUSTOM GKI 2.0 KERNEL BUILT BY MAJESTY</strong>
 </p><p align="center">
  
 <p align="center">
@@ -20,15 +20,17 @@
   <strong>KERNEL 6.6-127</strong>
   <br>     
           
-</p>-
+</p>
 
-About
+<p align="center">
+  <strong>ABOUT
 
-MAJESTY Custom Kernel is a custom Android kernel developed by MAJESTY, specifically for the Samsung Galaxy A14 5G (SM-A146P).
+MAJESTY Custom Kernel is a custom Android kernel developed by MAJESTY A.K.A CARLO JIAN, specifically for the Samsung Galaxy A14 5G (SM-A146P).
 
 Built on the GKI 2.0 architecture, this project provides multiple built-in root solutions, SUSFS integration for supported root flavors, and custom kernel configurations.
 
-Every build is tested before being published as a release. The goal is to provide reliable and properly verified builds for the intended device.
+Every build is tested before being published as a release. The goal is to provide reliable and properly verified builds for the intended device.</strong>
+  <br>
 
 
 <blockquote>
@@ -36,9 +38,9 @@ Every build is tested before being published as a release. The goal is to provid
 
 Do not flash this kernel on any other model including other Galaxy A14 variants. Sharing the same device family or chipset does not guarantee compatibility.
 
-</blockquote>Features
+</blockquote>
 
-- Linux 6<p align="center">
+<p align="center">
   <strong>Device Compatibility
 
 Samsung Galaxy A14 5G
@@ -63,20 +65,18 @@ Kernel Architecture| GKI 2.0
 
 - Four built-in root flavor options
 
-- SUSFS support for FinaSU and SukiSU-Nova
+- SUSFS support 
 
 - Custom kernel configuration
 
 - Automated GitHub Actions build system
 
-- AnyKernel3 flashable packages
-
 - TWRP recovery included with each kernel release</strong>
   <br>
 
-Supported Root Solutions
-
-Choose from four available root flavors when building the kernel.
+<p align="center">
+  <strong>Supported Root Solutions</strong>
+  <br>
 
 <p align="center">
   <strong>|Root Flavor|Integration|SUSFSSupport
@@ -94,7 +94,6 @@ SUSFS availability: FinaSU and SukiSU-Nova builds include kernel-side SUSFS inte
 
 Use the root manager application that corresponds to the root solution included in your selected build.
 
-Installation Methods
 <p align="center">
   <strong>
 Kernel releases provide two supported installation options:
@@ -109,8 +108,33 @@ TWRP recovery is also included in each kernel release for users who prefer insta
 
 Follow the installation instructions included with the re lease and make sure you select the correct package for your device.</strong>
   <br>
+<p align="center">
+  <strong>DOWNLOAD BUILDS</strong>
+  <br>
 
-[![Releases](https://img.shields.io/badge/GitHub-Releases-blue?logo=github)](https://github.com/MAJESTY-alt/SM-A146P--GKI-2.0/releases)
+<p align="center">
+  <a href="https://github.com/MAJESTY-alt/SM-A146P--GKI-2.0/releases">
+    <img src="https://img.shields.io/badge/GitHub-Releases-blue?logo=github" alt="GitHub Releases">
+  </a>
+</p>
+
+<p align="center">
+  <strong>ROOT MANAGER REPO</strong>
+  <br>
+<p align="center">
+  <a href="https://github.com/SukiSU-Nova/SukiSU-Nova">
+    <img src="https://img.shields.io/badge/SukiSU--Nova-GitHub-blue?logo=github" alt="SukiSU-Nova">
+  </a>
+  <a href="https://github.com/LyraVoid/FinaSU">
+    <img src="https://img.shields.io/badge/FinaSU-GitHub-blue?logo=github" alt="FinaSU">
+  </a>
+  <a href="https://github.com/KazeSU/KazeSU">
+    <img src="https://img.shields.io/badge/KazeSU-GitHub-blue?logo=github" alt="KazeSU">
+  </a>
+  <a href="https://github.com/KernelSU-Next/KernelSU-Next">
+    <img src="https://img.shields.io/badge/KernelSU--Next-GitHub-blue?logo=github" alt="KernelSU-Next">
+  </a>
+</p>
 
 LKM Support
 
@@ -121,13 +145,17 @@ Compatibility, loading behavior, and stability are not confirmed.
 
 Built-in root builds are the recommended option until LKM support has been properly tested.
 
-</blockquote>Build and Release Process
+</blockquote>
+<p align="center">
+  <strong>Build and Release Process
 
-The project uses GitHub Actions to automate kernel configuration, compilation, packaging, and release preparation.
+The project uses GitHub Actions to automate kernel configuration, compilation, packaging, and release preparation.</strong>
+  <br>
 
-Disclaimer
+<p align="center">
+  <strong>Disclaimer
 
-MAJESTY Custom Kernel is an independent community development project. It is not affiliated with Samsung or the developers of the included root solutions.
+  MAJESTY Custom Kernel is an independent community development project. It is not affiliated with Samsung or the developers of the included root solutions.
 
 - Always verify your exact device model before flashing.
 - Keep a backup of your original boot image and important data.
@@ -135,29 +163,26 @@ MAJESTY Custom Kernel is an independent community development project. It is not
 - Do not install experimental LKM builds as daily drivers.
 
 The developer is not responsible for damage, data loss, or device issues resulting from improper installation or unsupported configurations.
-
-Credits and Acknowledgements
-
-Special thanks to the developers and maintainers of the open-source projects used in this kernel.
-
-- MAJESTY — Kernel project development, integration, and maintenance.
-
-- FinaSU — Root solution and SUSFS integration.
-- SukiSU-Nova — Root solution and SUSFS
-  integration.
-- KazeSU — Root solution.
-- KernelSU-Next — Root solution.
-- SUSFS — Kernel-side SUSFS implementation.
-- Linux Kernel and Android GKI — Kernel
-  foundation.
-- AnyKernel3 — Flashable kernel packaging.
+</strong>
+  <br>
 
 ---
-[![Telegram](https://img.shields.io/badge/Telegram-Join%20Group-26A5E4?logo=telegram&logoColor=white)](https://t.imem.me/Samsung_A14_5G)
+<p align="center">
+  <strong>JOIN OUR TELEGRAM</strong>
+  <br>
+
+<p align="center">
+
+  <p align="center">
+  <a href="https://t.imem.me/Samsung_A14_5G">
+    <img src="https://img.shields.io/badge/Telegram-Join%20Group-26A5E4?logo=telegram&logoColor=white" alt="Telegram Group">
+  </a>
+</p>
 
 ![MAJESTY](https://raw.githubusercontent.com/MAJESTY-alt/SM-A146P--GKI-2.0/A146P-SUSFS-3-ROOT/docs/dbd284bd20dffe00394d5b0a96f44747.gif)
+
 <p align="center">
-  <strong>MAJESTY CUSTOM KERNEL</strong>
+  <strong>CUSTOM KERNEL</strong>
   <br>
   Developed by MAJESTY
   <br>
