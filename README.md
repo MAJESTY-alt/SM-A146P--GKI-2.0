@@ -130,6 +130,7 @@ Special thanks to the developers and maintainers of the open-source projects use
 
 ---
 
+![MAJESTY](https://raw.githubusercontent.com/MAJESTY-alt/SM-A146P--GKI-2.0/A146P-SUSFS-3-ROOT/docs/dbd284bd20dffe00394d5b0a96f44747.gif)
 <p align="center">
   <strong>MAJESTY CUSTOM KERNEL</strong>
   <br>
