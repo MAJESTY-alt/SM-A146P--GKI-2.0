@@ -4,7 +4,7 @@
 
 ![MAJESTY](https://raw.githubusercontent.com/MAJESTY-alt/SM-A146P--GKI-2.0/A146P-SUSFS-3-ROOT/docs/8f8dc2e3120033038fde7af0c3b3e940.gif) 
 </p><p align="center">
-  <strong>A custom GKI 2.0 kernel built by MAJESTY</strong>
+  <strong> custom GKI 2.0 kernel built by MAJESTY</strong>
 </p><p align="center">
  
 <p align="center">
