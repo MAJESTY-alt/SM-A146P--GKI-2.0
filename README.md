@@ -25,7 +25,7 @@
 <p align="center">
   <strong>ABOUT
 
-MAJESTY Custom Kernel is a custom Android kernel developed by MAJESTY A.K.A CARLO JIAN, specifically for the Samsung Galaxy A14 5G (SM-A146P).
+Custom Kernel developed by MAJESTY A.K.A CARLO JIAN, specifically for the Samsung Galaxy A14 5G (SM-A146P).
 
 Built on the GKI 2.0 architecture, this project provides multiple built-in root solutions, SUSFS integration for supported root flavors, and custom kernel configurations.
 
@@ -85,7 +85,7 @@ Kernel Architecture| GKI 2.0
 
 - SukiSU-Nova| |Built-in ✅️  | ✅️
 
-- KazeSU|      |Built-in ✅️  | ❎️
+- KazeSU|      |Built-in ✅️  | ❎️-SOON
 
 - KernelSU-Next|Built-in ✅️  | ✅️</strong>
   <br>
