@@ -5,8 +5,12 @@
 </p><p align="center">
   <strong>A custom GKI 2.0 kernel built by MAJESTY</strong>
 </p><p align="center">
-  Samsung Galaxy A14 5G · SM-A146P · Linux 6.6.89
-</p>---
+       •Samsung Galaxy A14 5G•
+                     • SM-A146P •            
+        
+          Linux 6.6.89
+          Linux 6.6.6.127
+</p>-
 
 About
 
@@ -23,19 +27,20 @@ Device| Samsung Galaxy A14 5G
 Model| SM-A146P
 Chipset| MediaTek Dimensity 700
 Platform| MT6833
-Kernel Version| Linux 6.6.89
+Kernel Version| Linux 6.6.89/6.6.6.127 
 Android Target| Android 15
 Architecture| ARM64
 Kernel Architecture| GKI 2.0
 
 <blockquote>
-  <strong>WARNING: STRICT DEVICE COMPATIBILITY</strong>This kernel is made exclusively for the Samsung Galaxy A14 5G SM-A146P.
+  ⚠️<strong>WARNING: STRICT DEVICE COMPATIBILITY</strong>This kernel is made exclusively for the Samsung Galaxy A14 5G SM-A146P.
 
-Do not flash this kernel on any other model, including other Galaxy A14 variants. Sharing the same device family or chipset does not guarantee compatibility.
+Do not flash this kernel on any other model including other Galaxy A14 variants. Sharing the same device family or chipset does not guarantee compatibility.
 
 </blockquote>Features
 
 - Linux 6.6.89 kernel base
+- Linux 6.6.127
 - Android 15 GKI 2.0
 - Four built-in root flavor options
 - SUSFS support for FinaSU and SukiSU-Nova
@@ -48,11 +53,11 @@ Supported Root Solutions
 
 Choose from four available root flavors when building the kernel.
 
-Root Flavor| Integration| SUSFS Support
-FinaSU| Built-in| Yes
-SukiSU-Nova| Built-in| Yes
-KazeSU| Built-in| Not currently integrated
-KernelSU-Next| Built-in| Not currently integrated
+Root Flavor    | Integration | SUSFS Support
+- FinaSU|      |Built-in ✅️  | ✅️
+- SukiSU-Nova| |Built-in ✅️  | ✅️
+- KazeSU|      |Built-in ✅️  | ❎️
+- KernelSU-Next|Built-in ✅️  | ✅️
 
 SUSFS availability: FinaSU and SukiSU-Nova builds include kernel-side SUSFS integration. SUSFS is not currently enabled for KazeSU or KernelSU-Next builds.
 
@@ -70,12 +75,12 @@ Use a compatible kernel flashing application to install the kernel package.
 
 TWRP recovery is also included in each kernel release for users who prefer installing through recovery.
 
-Follow the installation instructions included with the release and make sure you select the correct package for your device.
+Follow the installation instructions included with the re lease and make sure you select the correct package for your device.
 
 LKM Support
 
 <blockquote>
-  <strong>WARNING: EXPERIMENTAL AND UNTESTED</strong>LKM support is still experimental and has not yet been successfully tested and verified on the Samsung Galaxy A14 5G SM-A146P.
+  ⚠️<strong>WARNING: EXPERIMENTAL AND UNTESTED</strong>LKM support is still experimental and has not yet been successfully tested and verified on the Samsung Galaxy A14 5G SM-A146P.
 
 Compatibility, loading behavior, and stability are not confirmed.
 
@@ -101,13 +106,15 @@ Credits and Acknowledgements
 Special thanks to the developers and maintainers of the open-source projects used in this kernel.
 
 - MAJESTY — Kernel project development, integration, and maintenance.
-- Claude AI — AI-assisted development, research, and troubleshooting.
+
 - FinaSU — Root solution and SUSFS integration.
-- SukiSU-Nova — Root solution and SUSFS integration.
+- SukiSU-Nova — Root solution and SUSFS
+  integration.
 - KazeSU — Root solution.
 - KernelSU-Next — Root solution.
 - SUSFS — Kernel-side SUSFS implementation.
-- Linux Kernel and Android GKI — Kernel foundation.
+- Linux Kernel and Android GKI — Kernel
+  foundation.
 - AnyKernel3 — Flashable kernel packaging.
 
 ---
@@ -119,3 +126,4 @@ Special thanks to the developers and maintainers of the open-source projects use
   <br>
   Exclusively for Samsung Galaxy A14 5G · SM-A146P
 </p>
+
