@@ -30,17 +30,6 @@ Built on the GKI 2.0 architecture, this project provides multiple built-in root 
 
 Every build is tested before being published as a release. The goal is to provide reliable and properly verified builds for the intended device.
 
-Device Compatibility
-
-Specification| Details
-Device| Samsung Galaxy A14 5G
-Model| SM-A146P
-Chipset| MediaTek Dimensity 700
-Platform| MT6833
-Kernel Version| Linux 6.6.89/6.6.6.127 
-Android Target| Android 15
-Architecture| ARM64
-Kernel Architecture| GKI 2.0
 
 <blockquote>
   ⚠️<strong>WARNING: STRICT DEVICE COMPATIBILITY</strong>This kernel is made exclusively for the Samsung Galaxy A14 5G SM-A146P.
@@ -49,32 +38,65 @@ Do not flash this kernel on any other model including other Galaxy A14 variants.
 
 </blockquote>Features
 
-- Linux 6.6.89 kernel base
-- Linux 6.6.127
-- Android 15 GKI 2.0
+- Linux 6<p align="center">
+  <strong>Device Compatibility
+
+Samsung Galaxy A14 5G
+
+Model| SM-A146P
+
+Chipset| MediaTek Dimensity 700
+
+Platform| MT6833
+
+Kernel Version| Linux 6.6.89/6.6.6.127 
+
+Android Target| Android 15
+
+Architecture| ARM64
+
+Kernel Architecture| GKI 2.0
+</strong>
+ 
+<p align="center">
+  <strong>kernel base
+
 - Four built-in root flavor options
+
 - SUSFS support for FinaSU and SukiSU-Nova
+
 - Custom kernel configuration
+
 - Automated GitHub Actions build system
+
 - AnyKernel3 flashable packages
-- TWRP recovery included with each kernel release
+
+- TWRP recovery included with each kernel release</strong>
+  <br>
 
 Supported Root Solutions
 
 Choose from four available root flavors when building the kernel.
 
-Root Flavor    | Integration | SUSFS Support
+<p align="center">
+  <strong>|Root Flavor|Integration|SUSFSSupport
+
 - FinaSU|      |Built-in ✅️  | ✅️
+
 - SukiSU-Nova| |Built-in ✅️  | ✅️
+
 - KazeSU|      |Built-in ✅️  | ❎️
-- KernelSU-Next|Built-in ✅️  | ✅️
+
+- KernelSU-Next|Built-in ✅️  | ✅️</strong>
+  <br>
 
 SUSFS availability: FinaSU and SukiSU-Nova builds include kernel-side SUSFS integration. SUSFS is not currently enabled for KazeSU or KernelSU-Next builds.
 
 Use the root manager application that corresponds to the root solution included in your selected build.
 
 Installation Methods
-
+<p align="center">
+  <strong>
 Kernel releases provide two supported installation options:
 
 1. Kernel Flasher
@@ -85,7 +107,8 @@ Use a compatible kernel flashing application to install the kernel package.
 
 TWRP recovery is also included in each kernel release for users who prefer installing through recovery.
 
-Follow the installation instructions included with the re lease and make sure you select the correct package for your device.
+Follow the installation instructions included with the re lease and make sure you select the correct package for your device.</strong>
+  <br>
 
 LKM Support
 
