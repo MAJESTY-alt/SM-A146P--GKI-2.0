@@ -431,7 +431,7 @@ jobs:
         if: ${{ inputs.release_mode == 'prerelease' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
           shopt -s nullglob
