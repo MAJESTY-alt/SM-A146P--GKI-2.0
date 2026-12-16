@@ -34,7 +34,7 @@ on:
         required: true
 
       release_tag:
-        description: "Release tag, e.g. v0.1.0-beta.1 or v1.0.0"
+        description: "Optional tag: 1.0.2 or v1.0.2. Blank = automatically increment the latest stable version."
         type: string
         default: ""
         required: false
@@ -398,42 +398,28 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Validate release inputs and assets
+      - name: Resolve release version
         env:
           RELEASE_MODE: ${{ inputs.release_mode }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          CUSTOM_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
 
-          if [[ "$RELEASE_MODE" != "prerelease" && "$RELEASE_MODE" != "stable" ]]; then
-            echo "Invalid release mode: $RELEASE_MODE"
-            exit 1
-          fi
+          bash scripts/resolve_release_tag.sh \
+            "$RELEASE_MODE" \
+            "$CUSTOM_RELEASE_TAG"
 
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid release tag: $RELEASE_TAG"
-            echo "Example: v0.1.0-beta.1 or v1.0.0"
-            exit 1
-          fi
-
-          if git ls-remote --exit-code --tags origin "refs/tags/${RELEASE_TAG}" | grep -q .; then
-            echo "Tag already exists: $RELEASE_TAG"
-            echo "Choose a new version tag."
-            exit 1
-          fi
+      - name: Validate release assets
+        run: |
+          set -euo pipefail
 
           shopt -s nullglob
           ASSETS=(release-assets/*.zip)
 
           if [ "${#ASSETS[@]}" -eq 0 ]; then
-            echo "No kernel ZIP assets were downloaded."
+            echo "::error::No kernel ZIP assets found."
             exit 1
           fi
-
-          echo "Release mode: $RELEASE_MODE"
-          echo "Release tag: $RELEASE_TAG"
-          echo "Build commit: $GITHUB_SHA"
-          echo "Assets to publish:"
 
           for asset in "${ASSETS[@]}"; do
             test -s "$asset"
@@ -462,7 +448,8 @@ jobs:
         if: ${{ inputs.release_mode == 'stable' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          sh background: 
         run: |
           set -euo pipefail
           shopt -s nullglob
