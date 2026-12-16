@@ -1,5 +1,5 @@
 <p align="center">
-  <strong>MAJESTY CUSTOM KERNEL</strong>
+  <strong>🔥MAJESTY CUSTOM KERNEL</strong>
   <br>
 
 <p align="center">
@@ -129,6 +129,7 @@ Special thanks to the developers and maintainers of the open-source projects use
 - AnyKernel3 — Flashable kernel packaging.
 
 ---
+[![Telegram](https://img.shields.io/badge/Telegram-Join%20Group-26A5E4?logo=telegram&logoColor=white)](https://t.imem.me/Samsung_A14_5G)
 
 ![MAJESTY](https://raw.githubusercontent.com/MAJESTY-alt/SM-A146P--GKI-2.0/A146P-SUSFS-3-ROOT/docs/dbd284bd20dffe00394d5b0a96f44747.gif)
 <p align="center">
