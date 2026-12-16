@@ -2,7 +2,7 @@
   <strong>🔥MAJESTY CUSTOM KERNEL</strong>
   <br>
 
-![MAJESTY](https://raw.githubusercontent.com/MAJESTY-alt/SM-A146P--GKI-2.0/A146P-SUSFS-3-ROOT/docs/dbd284bd20dffe00394d5b0a96f44747.gif) alt="MAJESTY Custom Kernel" width="100%">
+![MAJESTY](https://raw.githubusercontent.com/MAJESTY-alt/SM-A146P--GKI-2.0/A146P-SUSFS-3-ROOT/docs/8f8dc2e3120033038fde7af0c3b3e940.gif) alt="MAJESTY Custom Kernel" width="100%">
 </p><p align="center">
   <strong>A custom GKI 2.0 kernel built by MAJESTY</strong>
 </p><p align="center">
