@@ -110,6 +110,8 @@ TWRP recovery is also included in each kernel release for users who prefer insta
 Follow the installation instructions included with the re lease and make sure you select the correct package for your device.</strong>
   <br>
 
+[![Releases](https://img.shields.io/badge/GitHub-Releases-blue?logo=github)](https://github.com/MAJESTY-alt/SM-A146P--GKI-2.0/releases)
+
 LKM Support
 
 <blockquote>
