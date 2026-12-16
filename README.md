@@ -136,6 +136,6 @@ Special thanks to the developers and maintainers of the open-source projects use
   <br>
   Developed by MAJESTY
   <br>
-  Exclusively for Samsung Galaxy A14 5G · SM-A146P
+  Exclusively for SM-A146P
 </p>
 
