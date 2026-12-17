@@ -1,3 +1,4 @@
+
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -7,7 +8,7 @@ FLAVOR="${2:-next}"
 case "$FLAVOR" in
     next)
         SOURCE="$ROOT/kernel-6.6/KernelSU-Next"
-        LABEL="NEXT"
+        LABEL="KSUN"
         ;;
     sukisu)
         SOURCE="$ROOT/kernel-6.6/SukiSU-Nova"
@@ -33,25 +34,45 @@ case "$FLAVOR" in
         ;;
 esac
 
-if [[ ! -d "$SOURCE/.git" ]]; then
+[[ -d "$SOURCE/.git" ]] || {
     echo "ERROR: Manager source not found: $SOURCE" >&2
     exit 1
-fi
+}
 
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
-SHORT_COMMIT="$(git -C "$SOURCE" rev-parse --short=12 HEAD)"
 
 if [[ "$FLAVOR" == "finasu" ]]; then
-    # Match FinaSU's own kernel Kbuild version source: nearest Git tag + commit.
-    # A normal automatic release checkout resolves directly to e.g. v2.0.4.
     VERSION="$(git -C "$SOURCE" describe --tags --always)"
-else
-    TAG="$(git -C "$SOURCE" describe --tags --exact-match HEAD 2>/dev/null || true)"
-    if [[ -n "$TAG" ]]; then
-        VERSION="$TAG"
-    else
-        VERSION="branch-commit-${SHORT_COMMIT}"
-    fi
+    VERSION="${VERSION#v}"
+
+elif [[ "$FLAVOR" == "sukisu" ]]; then
+    COUNT="$(
+        git -C "$SOURCE" rev-list --count refs/remotes/origin/main 2>/dev/null ||
+        git -C "$SOURCE" rev-list --count main 2>/dev/null ||
+        git -C "$SOURCE" rev-list --count HEAD
+    )"
+    VERSION=$((30000 + COUNT - 4001))
+
+elif [[ "$FLAVOR" == "kazesu" ]]; then
+    COUNT="$(
+        git -C "$SOURCE" rev-list --count refs/remotes/origin/main 2>/dev/null ||
+        git -C "$SOURCE" rev-list --count main 2>/dev/null ||
+        git -C "$SOURCE" rev-list --count HEAD
+    )"
+    VERSION=$((30000 + COUNT + 996))
+
+elif [[ "$FLAVOR" == "next" ]]; then
+    BRANCH="$(git -C "$SOURCE" branch --show-current)"
+    BASE_BRANCH="${BRANCH%%-*}"
+
+    BASE_COMMIT="$(
+        git -C "$SOURCE" merge-base HEAD "refs/remotes/origin/$BASE_BRANCH" 2>/dev/null ||
+        git -C "$SOURCE" merge-base HEAD refs/remotes/origin/main 2>/dev/null ||
+        git -C "$SOURCE" rev-parse HEAD
+    )"
+
+    COUNT="$(git -C "$SOURCE" rev-list --count "$BASE_COMMIT")"
+    VERSION=$((30000 + COUNT))
 fi
 
 echo "ROOT_LABEL=$LABEL"
