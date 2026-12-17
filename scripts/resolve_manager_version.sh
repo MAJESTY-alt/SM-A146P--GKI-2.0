@@ -69,12 +69,17 @@ elif [[ "$FLAVOR" == "sukisu" ]]; then
     else
         VERSION=30000
     fi
-
+ 
  elif [[ "$FLAVOR" == "kazesu" ]]; then
     # Match KazeSU kernel/Kbuild.
+    # Try the upstream commit-count API first.
+    # If it fails, fall back to the local Git history.
     COUNT="$(
-        curl -fsS -D - -o /dev/null \
-            "https://git.zako.shirkneko.top:20004/api/v1/repos/KazeSU/KazeSU/commits?sha=main&limit=1" 2>/dev/null |
+        {
+            curl -fsS -D - -o /dev/null \
+                "https://git.zako.shirkneko.top:20004/api/v1/repos/KazeSU/KazeSU/commits?sha=main&limit=1" \
+                2>/dev/null || true
+        } |
         tr -d '\r' |
         sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9][0-9]*\).*/\1/p' |
         tail -n 1
@@ -88,8 +93,12 @@ elif [[ "$FLAVOR" == "sukisu" ]]; then
         )"
     fi
 
-    VERSION=$((30000 + COUNT + 996))
+    [[ "$COUNT" =~ ^[0-9]+$ ]] || {
+        echo "ERROR: Could not resolve KazeSU commit count: $COUNT" >&2
+        exit 1
+    }
 
+    VERSION=$((30000 + COUNT + 996))
 
  elif [[ "$FLAVOR" == "next" ]]; then
     BRANCH="$(git -C "$SOURCE" branch --show-current)"
