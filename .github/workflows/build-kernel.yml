@@ -298,17 +298,8 @@ jobs:
              ;;
             esac
 
-
-          if [ "$ROOT_LABEL" = "FINASU" ]; then
-            # FinaSU's selected Git tag is the source of truth for its version.
-            FINASU_VERSION="${ROOT_VERSION#v}"
-            FINASU_VERSION="${FINASU_VERSION//\//-}"
-            FINASU_VERSION="${FINASU_VERSION// /-}"
-
-            if [[ ! "$FINASU_VERSION" =~ ^[A-Za-z0-9.+-]+$ ]]; then
-              echo "Invalid FinaSU version for artifact name: $FINASU_VERSION"
-              exit 1
-            fi
+          {
+          echo "ROOT_LABEL=$ROOT_LABEL"
 
             AK3_FILENAME="SM-A146P-FINASU-BUILT-IN-GKI-${FINASU_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
           else
