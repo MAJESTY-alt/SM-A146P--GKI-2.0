@@ -45,23 +45,53 @@ if [[ "$FLAVOR" == "finasu" ]]; then
     VERSION="$(git -C "$SOURCE" describe --tags --always)"
     VERSION="${VERSION#v}"
 
-elif [[ "$FLAVOR" == "sukisu" ]]; then
-    COUNT="$(
-        git -C "$SOURCE" rev-list --count refs/remotes/origin/main 2>/dev/null ||
-        git -C "$SOURCE" rev-list --count main 2>/dev/null ||
-        git -C "$SOURCE" rev-list --count HEAD
-    )"
-    VERSION=$((30000 + COUNT - 4001))
 
-elif [[ "$FLAVOR" == "kazesu" ]]; then
+elif [[ "$FLAVOR" == "sukisu" ]]; then
+    # Match SukiSU-Nova kernel/Kbuild.
     COUNT="$(
-        git -C "$SOURCE" rev-list --count refs/remotes/origin/main 2>/dev/null ||
-        git -C "$SOURCE" rev-list --count main 2>/dev/null ||
-        git -C "$SOURCE" rev-list --count HEAD
+        curl -fsS -D - -o /dev/null \
+            "https://git.zako.shirkneko.top:20004/api/v1/repos/shirkneko/SukiSU/commits?sha=main&limit=1" 2>/dev/null |
+        tr -d '\r' |
+        sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9][0-9]*\).*/\1/p' |
+        tail -n 1
     )"
+
+    if [[ -z "$COUNT" ]]; then
+        COUNT="$(
+            git -C "$SOURCE" rev-list --count main 2>/dev/null ||
+            git -C "$SOURCE" rev-list --count refs/remotes/origin/main 2>/dev/null ||
+            true
+        )"
+    fi
+
+    if [[ -n "$COUNT" ]]; then
+        VERSION=$((30000 + COUNT + 996))
+    else
+        VERSION=30000
+    fi
+
+ elif [[ "$FLAVOR" == "kazesu" ]]; then
+    # Match KazeSU kernel/Kbuild.
+    COUNT="$(
+        curl -fsS -D - -o /dev/null \
+            "https://git.zako.shirkneko.top:20004/api/v1/repos/KazeSU/KazeSU/commits?sha=main&limit=1" 2>/dev/null |
+        tr -d '\r' |
+        sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9][0-9]*\).*/\1/p' |
+        tail -n 1
+    )"
+
+    if [[ -z "$COUNT" ]]; then
+        COUNT="$(
+            git -C "$SOURCE" rev-list --count main 2>/dev/null ||
+            git -C "$SOURCE" rev-list --count refs/remotes/origin/main 2>/dev/null ||
+            git -C "$SOURCE" rev-list --count HEAD
+        )"
+    fi
+
     VERSION=$((30000 + COUNT + 996))
 
-elif [[ "$FLAVOR" == "next" ]]; then
+
+ elif [[ "$FLAVOR" == "next" ]]; then
     BRANCH="$(git -C "$SOURCE" branch --show-current)"
     BASE_BRANCH="${BRANCH%%-*}"
 
@@ -73,7 +103,7 @@ elif [[ "$FLAVOR" == "next" ]]; then
 
     COUNT="$(git -C "$SOURCE" rev-list --count "$BASE_COMMIT")"
     VERSION=$((30000 + COUNT))
-fi
+  fi
 
 echo "ROOT_LABEL=$LABEL"
 echo "ROOT_VERSION=$VERSION"
