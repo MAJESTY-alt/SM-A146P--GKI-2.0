@@ -1,3 +1,4 @@
+
 name: Build kernel / KernelSU
 
 on:
@@ -6,8 +7,8 @@ on:
       ksu:
         description: "Select root flavor"
         type: choice
-        options: [next, finasu, sukisu, kazesu, all, none]
-        default: next
+        options: [ksun, finasu, sukisu, kazesu, all, none]
+        default: finasu
         required: true
 
       performance_profile:
@@ -20,7 +21,7 @@ on:
       config_only:
         description: "Generate config only (skip kernel compilation)"
         type: boolean
-        default: true
+        default: false
         required: true
 
       release_mode:
@@ -175,14 +176,13 @@ jobs:
             }
           ' "$PATCH"
 
-      - name: Resolve root manager version
+      - name: Inspect SUSFS patch
         if: ${{ !inputs.config_only }}
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Resolving manager metadata for: $KSU"
-
+          echo "SUSFS patch inspection completed."
           sed -n '1,100p' \
             out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch
 
@@ -228,7 +228,7 @@ jobs:
             echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
           fi
 
-      - name: Resolve root manager version
+      - name: Resolve root manager version and filename
         if: ${{ !inputs.config_only }}
         shell: bash
         run: |
@@ -255,58 +255,48 @@ jobs:
           test -n "$ROOT_COMMIT"
           test -n "${KREL:-}"
 
-          
           KERNEL_VERSION="${KREL%%-*}"
           KERNEL_SUFFIX="${KREL##*-}"
 
           case "$ROOT_LABEL" in
-           FINASU)
-          MANAGER_VERSION="${ROOT_VERSION#v}"
-          [[ "$MANAGER_VERSION" =~ ^[A-Za-z0-9.+-]+$ ]] || {
-            echo "::error::Invalid FinaSU version: $MANAGER_VERSION"
-            exit 1
-          }
+            FINASU)
+              MANAGER_VERSION="${ROOT_VERSION#v}"
 
-          AK3_FILENAME="SM-A146P-FINASU-BUILT-IN-SUSFS-${MANAGER_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-           ;;
+              [[ "$MANAGER_VERSION" =~ ^[A-Za-z0-9.+-]+$ ]] || {
+                echo "::error::Invalid FinaSU version: $MANAGER_VERSION"
+                exit 1
+              }
 
-          SUKISU|KSUN)
-          [[ "$ROOT_VERSION" =~ ^[0-9]+$ ]] || {
-            echo "::error::Invalid manager version: $ROOT_VERSION"
-            exit 1
-           }
- 
-          AK3_FILENAME="SM-A146P-${ROOT_LABEL}${ROOT_VERSION}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-            ;;
+              AK3_FILENAME="SM-A146P-FINASU-BUILT-IN-SUSFS-${MANAGER_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              ;;
 
-          KAZESU)
-            [[ "$ROOT_VERSION" =~ ^[0-9]+$ ]] || {
-            echo "::error::Invalid manager version: $ROOT_VERSION"
-            exit 1
-            }
+            SUKISU|KSUN)
+              [[ "$ROOT_VERSION" =~ ^[0-9]+$ ]] || {
+                echo "::error::Invalid manager version: $ROOT_VERSION"
+                exit 1
+              }
 
-            AK3_FILENAME="SM-A146P-KAZESU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-             ;;
+              AK3_FILENAME="SM-A146P-${ROOT_LABEL}${ROOT_VERSION}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              ;;
 
-          NONE)
-            AK3_FILENAME="SM-A146P-NONE-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-             ;;
+            KAZESU)
+              [[ "$ROOT_VERSION" =~ ^[0-9]+$ ]] || {
+                echo "::error::Invalid manager version: $ROOT_VERSION"
+                exit 1
+              }
 
-           *)
-            echo "::error::Unsupported root label: $ROOT_LABEL"
-            exit 1
-             ;;
-            esac
+              AK3_FILENAME="SM-A146P-KAZESU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              ;;
 
-          {
-          echo "ROOT_LABEL=$ROOT_LABEL"
+            NONE)
+              AK3_FILENAME="SM-A146P-NONE-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              ;;
 
-            AK3_FILENAME="SM-A146P-FINASU-BUILT-IN-GKI-${FINASU_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-          else
-            CI_VERSION="${GITHUB_RUN_NUMBER}"
-            CI_ATTEMPT="${GITHUB_RUN_ATTEMPT}"
-            AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-GKI-CI-${CI_VERSION}-A${CI_ATTEMPT}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-          fi
+            *)
+              echo "::error::Unsupported root label: $ROOT_LABEL"
+              exit 1
+              ;;
+          esac
 
           {
             echo "ROOT_LABEL=$ROOT_LABEL"
@@ -426,7 +416,7 @@ jobs:
       - name: Download all kernel ZIP artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: SM-A146P-*-GKI-*.zip
+          pattern: SM-A146P-*.zip
           path: release-assets
           merge-multiple: true
 
@@ -481,7 +471,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ env.RELEASE_TAG }}
-          sh background: 
         run: |
           set -euo pipefail
           shopt -s nullglob
