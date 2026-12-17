@@ -255,8 +255,49 @@ jobs:
           test -n "$ROOT_COMMIT"
           test -n "${KREL:-}"
 
+          
           KERNEL_VERSION="${KREL%%-*}"
           KERNEL_SUFFIX="${KREL##*-}"
+
+          case "$ROOT_LABEL" in
+           FINASU)
+          MANAGER_VERSION="${ROOT_VERSION#v}"
+          [[ "$MANAGER_VERSION" =~ ^[A-Za-z0-9.+-]+$ ]] || {
+            echo "::error::Invalid FinaSU version: $MANAGER_VERSION"
+            exit 1
+          }
+
+          AK3_FILENAME="SM-A146P-FINASU-BUILT-IN-SUSFS-${MANAGER_VERSION}-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+           ;;
+
+          SUKISU|KSUN)
+          [[ "$ROOT_VERSION" =~ ^[0-9]+$ ]] || {
+            echo "::error::Invalid manager version: $ROOT_VERSION"
+            exit 1
+           }
+ 
+          AK3_FILENAME="SM-A146P-${ROOT_LABEL}${ROOT_VERSION}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+            ;;
+
+          KAZESU)
+            [[ "$ROOT_VERSION" =~ ^[0-9]+$ ]] || {
+            echo "::error::Invalid manager version: $ROOT_VERSION"
+            exit 1
+            }
+
+            AK3_FILENAME="SM-A146P-KAZESU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+             ;;
+
+          NONE)
+            AK3_FILENAME="SM-A146P-NONE-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+             ;;
+
+           *)
+            echo "::error::Unsupported root label: $ROOT_LABEL"
+            exit 1
+             ;;
+            esac
+
 
           if [ "$ROOT_LABEL" = "FINASU" ]; then
             # FinaSU's selected Git tag is the source of truth for its version.
