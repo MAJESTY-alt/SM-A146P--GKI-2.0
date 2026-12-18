@@ -219,17 +219,28 @@ resolve_source() {
 # SukiSU-Nova kernel/manager version synchronization
 # ---------------------------------------------------------
 
+
 patch_sukisu_version() {
-    log "Inspecting SukiSU-Nova source layout"
+    local makefile="$KSU_SRC/kernel/Makefile"
 
-    echo "SUKISU SOURCE: $KSU_SRC"
-    echo "Matching Kbuild files:"
-    find "$KSU_SRC" -maxdepth 5 -type f -name Kbuild -print
+    log "Validating SukiSU-Nova version configuration"
 
-    echo "Kernel directory:"
-    ls -la "$KSU_SRC/kernel" 2>&1 || true
+    [ -f "$makefile" ] || \
+        die "SukiSU-Nova Makefile not found: $makefile"
 
-    die "Diagnostic stop: inspect the source layout above"
+    grep -Eq '^VERSION_BASE[[:space:]]*:?=[[:space:]]*30000$' "$makefile" || \
+        die "Unexpected SukiSU VERSION_BASE in $makefile"
+
+    grep -Eq '^VERSION_OFFSET[[:space:]]*:?=[[:space:]]*4001$' "$makefile" || \
+        die "Unexpected SukiSU VERSION_OFFSET in $makefile"
+
+    grep -q '^KSU_VERSION[[:space:]]*:?=' "$makefile" || \
+        die "SukiSU KSU_VERSION calculation not found"
+
+    log "SukiSU-Nova kernel Makefile verified"
+    log "Version calculation: BASE=30000 OFFSET=4001"
+    log "Manager version will be resolved separately"
+    log "Kernel compilation will receive the exact resolved KSU_VERSION"
 }
 
 # ---------------------------------------------------------
