@@ -258,6 +258,7 @@ setup_builtin() {
 KSU_SRC=""
 KSU_VERSION="none"
 KSU_COMMIT="none"
+SUKISU_VERSION_CODE=""
 
 case "$KSU" in
     sukisu)
@@ -271,6 +272,43 @@ case "$KSU" in
             branch
 
         setup_builtin
+
+        # Remove markers left by any previous local build so this run queries
+        # the current upstream manager version.
+        rm -f "$DIST/sukisu-version-code.txt" "$DIST/sukisu-source-commit.txt"
+
+        # Resolve the numeric version code using the same upstream formula
+        # as SukiSU-Nova/kernel/Makefile, before compiling the kernel.
+        MANAGER_INFO="$(
+            bash "$ROOT/scripts/resolve_manager_version.sh" "$ROOT" sukisu
+        )"
+
+        RESOLVED_LABEL=""
+        RESOLVED_VERSION=""
+        while IFS='=' read -r key value; do
+            case "$key" in
+                ROOT_LABEL) RESOLVED_LABEL="$value" ;;
+                ROOT_VERSION) RESOLVED_VERSION="$value" ;;
+            esac
+        done <<< "$MANAGER_INFO"
+
+        [[ "$RESOLVED_LABEL" == "SUKISU" ]] || \
+            die "SukiSU version resolver returned an unexpected manager label"
+
+        [[ "$RESOLVED_VERSION" =~ ^[0-9]+$ ]] || \
+            die "SukiSU version resolver returned an invalid numeric version: $RESOLVED_VERSION"
+
+        SUKISU_VERSION_CODE="$RESOLVED_VERSION"
+
+        # Save the exact version and source commit used by this build. The
+        # later workflow metadata step will read these markers, rather than
+        # querying GitHub again and potentially reporting a different code.
+        mkdir -p "$DIST"
+        printf '%s\n' "$SUKISU_VERSION_CODE" > "$DIST/sukisu-version-code.txt"
+        printf '%s\n' "$(git -C "$KSU_SRC" rev-parse HEAD)" > "$DIST/sukisu-source-commit.txt"
+
+        log "SukiSU manager version code: $SUKISU_VERSION_CODE"
+        log "This exact value will be passed to the kernel Makefile."
         ;;
 
     next)
@@ -383,6 +421,17 @@ MAKE_ARGS=(
     LOCALVERSION="$KERNEL_LOCALVERSION"
     -j"$JOBS"
 )
+
+# KSU_VERSION is a make command-line variable, so it takes precedence over
+# the automatic calculation in SukiSU-Nova/kernel/Makefile and is propagated
+# to recursive kernel make calls through MAKEFLAGS.
+if [ "$KSU" = "sukisu" ]; then
+    [ -n "$SUKISU_VERSION_CODE" ] || \
+        die "SukiSU version code was not resolved; refusing to build an incompatible kernel"
+
+    MAKE_ARGS+=("KSU_VERSION=$SUKISU_VERSION_CODE")
+    log "Overriding SukiSU KSU_VERSION for compilation: $SUKISU_VERSION_CODE"
+fi
 
 if [ "$KSU" = finasu ]; then
     MAKE_ARGS+=(
@@ -579,6 +628,9 @@ get_revision() {
     echo "Kernel source version before metadata override: $KERNEL_SOURCE_VERSION"
     echo "Root flavor: $KSU"
     echo "Root version: $KSU_VERSION"
+    if [ "$KSU" = "sukisu" ]; then
+        echo "Root version code: $SUKISU_VERSION_CODE"
+    fi
     echo "Root source revision: $KSU_COMMIT"
     echo "SUSFS enabled: $SUSFS_ENABLED"
     echo "Kernel release: $RELEASE"
