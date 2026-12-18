@@ -55,7 +55,7 @@ on:
         default: ""
 
       kazesu_ref:
-        description: "Optional KazeSU tag or commit"
+        description: "Optional KazeSU branch, tag or commit (empty = main)"
         default: ""
 
       localversion_suffix:
