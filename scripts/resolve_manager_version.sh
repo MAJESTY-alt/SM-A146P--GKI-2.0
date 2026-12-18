@@ -77,8 +77,8 @@ elif [[ "$FLAVOR" == "sukisu" ]]; then
         # Do NOT use the GitHub mirror's commit count here.
         # Resolve the official main branch commit count instead.
 
-        API_URL="${SUKISU_VERSION_API_URL:-https://git.zako.shirkneko.top:20004/api/v1/repos/shirkneko/SukiSU/commits?sha=main&limit=1}"
-
+        API_URL="${SUKISU_VERSION_API_URL:-https://git.nya.shirkneko.top:20003/api/v1/repos/shirkneko/SukiSU/commits?sha=main&limit=1}"
+        
         echo "Resolving SukiSU version from official Forgejo API"
         echo "API: $API_URL"
 
@@ -162,7 +162,7 @@ elif [[ "$FLAVOR" == "kazesu" ]]; then
     COUNT="$(
         {
             curl -fsS -D - -o /dev/null \
-                "https://git.zako.shirkneko.top:20004/api/v1/repos/KazeSU/KazeSU/commits?sha=main&limit=1" \
+                "https://git.nya.shirkneko.top:20003/api/v1/repos/KazeSU/KazeSU/commits?sha=main&limit=1" \
                 2>/dev/null || true
         } |
             tr -d '\r' |
