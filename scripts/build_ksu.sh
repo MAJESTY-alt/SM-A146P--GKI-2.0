@@ -234,7 +234,7 @@ patch_sukisu_version() {
     grep -Eq '^VERSION_OFFSET[[:space:]]*:?=[[:space:]]*4001$' "$makefile" || \
         die "Unexpected SukiSU VERSION_OFFSET in $makefile"
 
-    grep -q '^KSU_VERSION[[:space:]]*:?=' "$makefile" || \
+    grep -Eq '^[[:space:]]*KSU_VERSION[[:space:]]*:=' "$makefile" || \
         die "SukiSU KSU_VERSION calculation not found"
 
     log "SukiSU-Nova kernel Makefile verified"
