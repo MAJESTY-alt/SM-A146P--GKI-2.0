@@ -100,74 +100,69 @@ case "$FLAVOR" in
                 exit 1
             }
 
-            API_URL="https://api.github.com/repos/SukiSU-Nova/SukiSU-Nova/commits?sha=main&per_page=1"
+           # Resolve Manager version from upstream main
+            git -C "$SOURCE" fetch --quiet --force origin \
+                "+refs/heads/main:refs/remotes/origin/main"
 
-            AUTH_HEADER=()
+            MANAGER_BUILD_FILE="$ROOT/out/dist/sukisu-manager-build.gradle.kts"
+            MANAGER_APP_BUILD_FILE="$ROOT/out/dist/sukisu-manager-app-build.gradle.kts"
+            mkdir -p "$(dirname "$MANAGER_BUILD_FILE")"
 
-            if [[ -n "${GITHUB_TOKEN:-}" ]]; then
-                AUTH_HEADER=(-H "Authorization: Bearer $GITHUB_TOKEN")
-            elif [[ -n "${GH_TOKEN:-}" ]]; then
-                AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
-            fi
+            git -C "$SOURCE" show \
+                refs/remotes/origin/main:manager/build.gradle.kts \
+                > "$MANAGER_BUILD_FILE"
 
-            API_HEADERS="$(
-                curl -fsSI \
-                    --retry 3 \
-                    --retry-delay 2 \
-                    --connect-timeout 15 \
-                    --max-time 60 \
-                    -H "Accept: application/vnd.github+json" \
-                    -H "User-Agent: MAJESTY-Version-Resolver" \
-                    "${AUTH_HEADER[@]}" \
-                    "$API_URL" 2>/dev/null || true
+            git -C "$SOURCE" show \
+                refs/remotes/origin/main:manager/app/build.gradle.kts \
+                > "$MANAGER_APP_BUILD_FILE"
+
+            MANAGER_MAJOR="$(
+                sed -nE 's/^[[:space:]]*val major = ([0-9]+).*$/\1/p' \
+                    "$MANAGER_BUILD_FILE" | head -n1
             )"
+
+            MANAGER_END="$(
+                sed -nE 's/^[[:space:]]*val end = ([0-9]+).*$/\1/p' \
+                    "$MANAGER_BUILD_FILE" | head -n1
+            )"
+
+            [[ "$MANAGER_MAJOR" =~ ^[0-9]+$ ]] || {
+                echo "ERROR: Cannot read Manager major version." >&2
+                exit 1
+            }
+
+            [[ "$MANAGER_END" =~ ^-?[0-9]+$ ]] || {
+                echo "ERROR: Cannot read Manager version offset." >&2
+                exit 1
+            }
+
+            grep -Fq 'return major * 10000 + commitCount + end' \
+                "$MANAGER_BUILD_FILE" || {
+                    echo "ERROR: Unknown Manager version formula." >&2
+                    exit 1
+                }
+
+            grep -Fq 'versionCode = managerVersionCode' \
+                "$MANAGER_APP_BUILD_FILE" || {
+                    echo "ERROR: Manager app version assignment changed." >&2
+                    exit 1
+                }
+
+            [[ "$VERSION_BASE" -eq "$((MANAGER_MAJOR * 10000))" ]] || {
+                echo "ERROR: Kernel and Manager version bases disagree." >&2
+                exit 1
+            }
 
             COUNT="$(
-                printf '%s\n' "$API_HEADERS" |
-                    tr -d '\r' |
-                    grep -i '^link:' |
-                    sed -nE \
-                    's/.*[?&]page=([0-9]+)[^>]*>;[[:space:]]*rel="last".*/\1/p' |
-                    tail -n1
+                git -C "$SOURCE" rev-list --count refs/remotes/origin/main
             )"
 
-            if [[ ! "$COUNT" =~ ^[0-9]+$ ]]; then
-
-                echo "Using local SukiSU main branch fallback." >&2
-
-                git -C "$SOURCE" fetch --quiet --force origin \
-                    "+refs/heads/main:refs/remotes/origin/main"
-
-                COUNT="$(
-                    git -C "$SOURCE" rev-list --count \
-                        refs/remotes/origin/main
-                )"
-            fi
-
             [[ "$COUNT" =~ ^[0-9]+$ ]] || {
-                echo "ERROR: Cannot resolve SukiSU commit count." >&2
+                echo "ERROR: Cannot resolve Manager commit count." >&2
                 exit 1
             }
 
-            (( COUNT > VERSION_OFFSET )) || {
-                echo "ERROR: Invalid SukiSU commit count: $COUNT" >&2
-                exit 1
-            }
-
-            VERSION=$((VERSION_BASE + COUNT - VERSION_OFFSET))
-
-            mkdir -p "$(dirname "$BUILD_VERSION_FILE")"
-
-            printf '%s\n' "$VERSION" > "$BUILD_VERSION_FILE"
-            printf '%s\n' "$COMMIT" > "$BUILD_COMMIT_FILE"
-
-            echo "SukiSU main commits: $COUNT" >&2
-            echo "SukiSU kernel version code: $VERSION" >&2
-        fi
-
-        VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
-        ;;
-
+            VERSION=$((MANAGER_MAJOR * 10000 + COUNT + MANAGER_END))
     kazesu)
         KBUILD_FILE="$SOURCE/kernel/Kbuild"
         MANAGER_BUILD_FILE="$SOURCE/manager/build.gradle.kts"
