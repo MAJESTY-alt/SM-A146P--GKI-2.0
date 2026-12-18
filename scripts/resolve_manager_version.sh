@@ -1,10 +1,8 @@
-
 #!/usr/bin/env bash
 set -euo pipefail
 
 ROOT="${1:-.}"
 FLAVOR="${2:-next}"
-
 ROOT="$(cd "$ROOT" && pwd)"
 
 case "$FLAVOR" in
@@ -27,6 +25,7 @@ case "$FLAVOR" in
     none)
         echo "ROOT_LABEL=NONE"
         echo "ROOT_VERSION=none"
+        echo "ROOT_VERSION_NAME=none"
         echo "ROOT_COMMIT=none"
         exit 0
         ;;
@@ -37,222 +36,286 @@ case "$FLAVOR" in
 esac
 
 [[ -d "$SOURCE/.git" ]] || {
-    echo "ERROR: Manager source not found: $SOURCE" >&2
+    echo "ERROR: Source not found: $SOURCE" >&2
     exit 1
 }
 
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
+VERSION_NAME=""
 
-if [[ "$FLAVOR" == "finasu" ]]; then
+case "$FLAVOR" in
 
-    VERSION="$(git -C "$SOURCE" describe --tags --always)"
-    VERSION="${VERSION#v}"
+    finasu)
+        VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+        VERSION="${VERSION_NAME#v}"
+        ;;
 
-elif [[ "$FLAVOR" == "sukisu" ]]; then
+    sukisu)
+        BUILD_VERSION_FILE="$ROOT/out/dist/sukisu-version-code.txt"
+        BUILD_COMMIT_FILE="$ROOT/out/dist/sukisu-source-commit.txt"
 
-    BUILD_VERSION_FILE="$ROOT/out/dist/sukisu-version-code.txt"
-    BUILD_COMMIT_FILE="$ROOT/out/dist/sukisu-source-commit.txt"
+        SAVED_COMMIT=""
 
-    SAVED_COMMIT=""
-
-    if [[ -s "$BUILD_COMMIT_FILE" ]]; then
-        SAVED_COMMIT="$(cat "$BUILD_COMMIT_FILE")"
-    fi
-
-    if [[ -s "$BUILD_VERSION_FILE" && "$SAVED_COMMIT" == "$COMMIT" ]]; then
-
-        VERSION="$(cat "$BUILD_VERSION_FILE")"
-
-        [[ "$VERSION" =~ ^[0-9]+$ ]] || {
-            echo "ERROR: Saved SukiSU version code is invalid: $VERSION" >&2
-            exit 1
-        }
-
-        echo "Using saved SukiSU version code: $VERSION" >&2
-
-    else
-
-        MAKEFILE="$SOURCE/kernel/Makefile"
-
-        [[ -f "$MAKEFILE" ]] || {
-            echo "ERROR: SukiSU kernel Makefile not found." >&2
-            exit 1
-        }
-
-        # Read the version constants from the actual upstream Makefile.
-        VERSION_BASE="$(
-            sed -nE \
-                's/^VERSION_BASE[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
-                "$MAKEFILE" | head -n1
-        )"
-
-        VERSION_OFFSET="$(
-            sed -nE \
-                's/^VERSION_OFFSET[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
-                "$MAKEFILE" | head -n1
-        )"
-
-        [[ "$VERSION_BASE" =~ ^[0-9]+$ ]] || {
-            echo "ERROR: Could not read SukiSU VERSION_BASE." >&2
-            exit 1
-        }
-
-        [[ "$VERSION_OFFSET" =~ ^[0-9]+$ ]] || {
-            echo "ERROR: Could not read SukiSU VERSION_OFFSET." >&2
-            exit 1
-        }
-
-        echo "SukiSU version constants: BASE=$VERSION_BASE OFFSET=$VERSION_OFFSET" >&2
-
-        # Upstream uses the SukiSU-Nova GitHub main branch.
-        # It checks the GitHub pagination Link header first.
-        API_URL="https://api.github.com/repos/SukiSU-Nova/SukiSU-Nova/commits?sha=main&per_page=1"
-
-        echo "Resolving SukiSU version using upstream GitHub API method." >&2
-
-        AUTH_HEADER=()
-
-        if [[ -n "${GITHUB_TOKEN:-}" ]]; then
-            AUTH_HEADER=(-H "Authorization: Bearer $GITHUB_TOKEN")
-        elif [[ -n "${GH_TOKEN:-}" ]]; then
-            AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
+        if [[ -s "$BUILD_COMMIT_FILE" ]]; then
+            SAVED_COMMIT="$(cat "$BUILD_COMMIT_FILE")"
         fi
 
-        API_HEADERS=""
+        if [[ -s "$BUILD_VERSION_FILE" &&
+              "$SAVED_COMMIT" == "$COMMIT" ]]; then
 
-        if API_HEADERS="$(
-            curl -fsSI \
-                --retry 3 \
-                --retry-delay 2 \
-                --connect-timeout 15 \
-                --max-time 60 \
-                -H "Accept: application/vnd.github+json" \
-                -H "User-Agent: MAJESTY-Kernel-Version-Resolver" \
-                "${AUTH_HEADER[@]}" \
-                "$API_URL" 2>/dev/null
-        )"; then
+            VERSION="$(cat "$BUILD_VERSION_FILE")"
+
+            [[ "$VERSION" =~ ^[0-9]+$ ]] || {
+                echo "ERROR: Invalid saved SukiSU version." >&2
+                exit 1
+            }
+
+        else
+            MAKEFILE="$SOURCE/kernel/Makefile"
+
+            [[ -f "$MAKEFILE" ]] || {
+                echo "ERROR: SukiSU kernel Makefile missing." >&2
+                exit 1
+            }
+
+            VERSION_BASE="$(
+                sed -nE \
+                    's/^VERSION_BASE[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                    "$MAKEFILE" | head -n1
+            )"
+
+            VERSION_OFFSET="$(
+                sed -nE \
+                    's/^VERSION_OFFSET[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                    "$MAKEFILE" | head -n1
+            )"
+
+            [[ "$VERSION_BASE" =~ ^[0-9]+$ ]] || {
+                echo "ERROR: Invalid SukiSU VERSION_BASE." >&2
+                exit 1
+            }
+
+            [[ "$VERSION_OFFSET" =~ ^[0-9]+$ ]] || {
+                echo "ERROR: Invalid SukiSU VERSION_OFFSET." >&2
+                exit 1
+            }
+
+            API_URL="https://api.github.com/repos/SukiSU-Nova/SukiSU-Nova/commits?sha=main&per_page=1"
+
+            AUTH_HEADER=()
+
+            if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+                AUTH_HEADER=(-H "Authorization: Bearer $GITHUB_TOKEN")
+            elif [[ -n "${GH_TOKEN:-}" ]]; then
+                AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
+            fi
+
+            API_HEADERS="$(
+                curl -fsSI \
+                    --retry 3 \
+                    --retry-delay 2 \
+                    --connect-timeout 15 \
+                    --max-time 60 \
+                    -H "Accept: application/vnd.github+json" \
+                    -H "User-Agent: MAJESTY-Version-Resolver" \
+                    "${AUTH_HEADER[@]}" \
+                    "$API_URL" 2>/dev/null || true
+            )"
 
             COUNT="$(
                 printf '%s\n' "$API_HEADERS" |
                     tr -d '\r' |
                     grep -i '^link:' |
                     sed -nE \
-                        's/.*[?&]page=([0-9]+)[^>]*>;[[:space:]]*rel="last".*/\1/p' |
+                    's/.*[?&]page=([0-9]+)[^>]*>;[[:space:]]*rel="last".*/\1/p' |
                     tail -n1
             )"
 
-        else
-            COUNT=""
-            echo "WARNING: GitHub API request failed; trying local Git count." >&2
-        fi
+            if [[ ! "$COUNT" =~ ^[0-9]+$ ]]; then
 
-        COUNT_SOURCE="GitHub API"
+                echo "Using local SukiSU main branch fallback." >&2
 
-        # Match upstream's local Git fallback if the API count is unavailable.
-        if [[ ! "$COUNT" =~ ^[0-9]+$ ]]; then
-
-            echo "GitHub pagination count unavailable." >&2
-            echo "Fetching upstream SukiSU main branch for local fallback." >&2
-
-            git -C "$SOURCE" fetch --quiet --force origin \
-                "+refs/heads/main:refs/remotes/origin/main" 2>/dev/null || true
-
-            if git -C "$SOURCE" rev-parse --verify --quiet \
-                refs/remotes/origin/main >/dev/null; then
+                git -C "$SOURCE" fetch --quiet --force origin \
+                    "+refs/heads/main:refs/remotes/origin/main"
 
                 COUNT="$(
-                    git -C "$SOURCE" rev-list --count refs/remotes/origin/main
+                    git -C "$SOURCE" rev-list --count \
+                        refs/remotes/origin/main
                 )"
-
-            elif git -C "$SOURCE" rev-parse --verify --quiet \
-                refs/heads/main >/dev/null; then
-
-                COUNT="$(
-                    git -C "$SOURCE" rev-list --count refs/heads/main
-                )"
-
-            else
-                COUNT=""
             fi
 
-            COUNT_SOURCE="local Git main branch"
+            [[ "$COUNT" =~ ^[0-9]+$ ]] || {
+                echo "ERROR: Cannot resolve SukiSU commit count." >&2
+                exit 1
+            }
+
+            (( COUNT > VERSION_OFFSET )) || {
+                echo "ERROR: Invalid SukiSU commit count: $COUNT" >&2
+                exit 1
+            }
+
+            VERSION=$((VERSION_BASE + COUNT - VERSION_OFFSET))
+
+            printf '%s\n' "$VERSION" > "$BUILD_VERSION_FILE"
+            printf '%s\n' "$COMMIT" > "$BUILD_COMMIT_FILE"
+
+            echo "SukiSU main commits: $COUNT" >&2
+            echo "SukiSU kernel version code: $VERSION" >&2
         fi
 
-        [[ "$COUNT" =~ ^[0-9]+$ ]] || {
-            echo "ERROR: Unable to resolve SukiSU main branch commit count." >&2
-            echo "Neither GitHub pagination nor local Git fallback worked." >&2
+        VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+        ;;
+
+    kazesu)
+        KBUILD_FILE="$SOURCE/kernel/Kbuild"
+        MANAGER_BUILD_FILE="$SOURCE/manager/build.gradle.kts"
+
+        [[ -f "$KBUILD_FILE" ]] || {
+            echo "ERROR: KazeSU kernel/Kbuild missing." >&2
             exit 1
         }
 
-        (( COUNT > VERSION_OFFSET )) || {
-            echo "ERROR: SukiSU commit count is too low: $COUNT" >&2
+        [[ -f "$MANAGER_BUILD_FILE" ]] || {
+            echo "ERROR: KazeSU manager/build.gradle.kts missing." >&2
             exit 1
         }
 
-        # Exact upstream formula:
-        # KSU_VERSION = VERSION_BASE + LOCAL_COUNT - VERSION_OFFSET
-        VERSION=$((VERSION_BASE + COUNT - VERSION_OFFSET))
-
-        [[ "$VERSION" =~ ^[0-9]+$ ]] || {
-            echo "ERROR: Invalid calculated SukiSU version: $VERSION" >&2
-            exit 1
-        }
-
-        (( VERSION >= 40000 )) || {
-            echo "ERROR: Resolved SukiSU version is unexpectedly low: $VERSION" >&2
-            echo "Refusing to build a potentially mismatched kernel." >&2
-            exit 1
-        }
-
-        echo "SukiSU count source: $COUNT_SOURCE" >&2
-        echo "SukiSU main commit count: $COUNT" >&2
-        echo "SukiSU version calculation: $VERSION_BASE + $COUNT - $VERSION_OFFSET" >&2
-        echo "Resolved SukiSU version code: $VERSION" >&2
-    fi
-
-elif [[ "$FLAVOR" == "kazesu" ]]; then
-
-    COUNT="$(
-        {
-            curl -fsS -D - -o /dev/null \
-                "https://git.nya.shirkneko.top:20003/api/v1/repos/KazeSU/KazeSU/commits?sha=main&limit=1" \
-                2>/dev/null || true
-        } |
-            tr -d '\r' |
-            sed -n 's/^[Xx]-[Tt]otal-[Cc]ount:[[:space:]]*\([0-9][0-9]*\).*/\1/p' |
-            tail -n 1
-    )"
-
-    if [[ -z "$COUNT" ]]; then
-        COUNT="$(
-            git -C "$SOURCE" rev-list --count main 2>/dev/null ||
-            git -C "$SOURCE" rev-list --count refs/remotes/origin/main 2>/dev/null ||
-            git -C "$SOURCE" rev-list --count HEAD
+        VERSION_BASE="$(
+            sed -nE \
+                's/^[[:space:]]*VERSION_BASE[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                "$KBUILD_FILE" | head -n1
         )"
-    fi
 
-    [[ "$COUNT" =~ ^[0-9]+$ ]] || {
-        echo "ERROR: Could not resolve KazeSU commit count: $COUNT" >&2
-        exit 1
-    }
+        VERSION_OFFSET="$(
+            sed -nE \
+                's/^[[:space:]]*VERSION_OFFSET[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                "$KBUILD_FILE" | head -n1
+        )"
 
-    VERSION=$((30000 + COUNT + 996))
+        MANAGER_MAJOR="$(
+            sed -nE \
+                's/^[[:space:]]*val major = ([0-9]+).*$/\1/p' \
+                "$MANAGER_BUILD_FILE" | head -n1
+        )"
 
-elif [[ "$FLAVOR" == "next" ]]; then
+        MANAGER_END="$(
+            sed -nE \
+                's/^[[:space:]]*val end = ([0-9]+).*$/\1/p' \
+                "$MANAGER_BUILD_FILE" | head -n1
+        )"
 
-    BRANCH="$(git -C "$SOURCE" branch --show-current)"
-    BASE_BRANCH="${BRANCH%%-*}"
+        [[ "$VERSION_BASE" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Cannot read KazeSU kernel VERSION_BASE." >&2
+            exit 1
+        }
 
-    BASE_COMMIT="$(
-        git -C "$SOURCE" merge-base HEAD "refs/remotes/origin/$BASE_BRANCH" 2>/dev/null ||
-        git -C "$SOURCE" merge-base HEAD refs/remotes/origin/main 2>/dev/null ||
-        git -C "$SOURCE" rev-parse HEAD
-    )"
+        [[ "$VERSION_OFFSET" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Cannot read KazeSU kernel VERSION_OFFSET." >&2
+            exit 1
+        }
 
-    COUNT="$(git -C "$SOURCE" rev-list --count "$BASE_COMMIT")"
-    VERSION=$((30000 + COUNT))
-fi
+        [[ "$MANAGER_MAJOR" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Cannot read KazeSU Manager major version." >&2
+            exit 1
+        }
+
+        [[ "$MANAGER_END" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Cannot read KazeSU Manager version offset." >&2
+            exit 1
+        }
+
+        # Ensure the selected upstream files still use the formulas
+        # this resolver understands.
+        grep -Fq \
+            'return major * 10000 + commitCount + end' \
+            "$MANAGER_BUILD_FILE" || {
+                echo "ERROR: Unknown KazeSU Manager version formula." >&2
+                exit 1
+            }
+
+        grep -Fq \
+            'rev-list", "--count", "HEAD"' \
+            "$MANAGER_BUILD_FILE" || {
+                echo "ERROR: Unknown KazeSU Manager commit-count method." >&2
+                exit 1
+            }
+
+        [[ "$VERSION_BASE" -eq "$((MANAGER_MAJOR * 10000))" ]] || {
+            echo "ERROR: Kernel and Manager version bases disagree." >&2
+            exit 1
+        }
+
+        [[ "$VERSION_OFFSET" -eq "$MANAGER_END" ]] || {
+            echo "ERROR: Kernel and Manager version offsets disagree." >&2
+            echo "Kernel offset: $VERSION_OFFSET" >&2
+            echo "Manager offset: $MANAGER_END" >&2
+            exit 1
+        }
+
+        COUNT="$(git -C "$SOURCE" rev-list --count HEAD)"
+
+        [[ "$COUNT" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Cannot count KazeSU commits at HEAD." >&2
+            exit 1
+        }
+
+        KERNEL_VERSION=$((VERSION_BASE + COUNT + VERSION_OFFSET))
+
+        MANAGER_VERSION=$(
+            (MANAGER_MAJOR * 10000) + COUNT + MANAGER_END
+        )
+
+        [[ "$KERNEL_VERSION" -eq "$MANAGER_VERSION" ]] || {
+            echo "ERROR: KazeSU kernel/Manager version calculation mismatch." >&2
+            echo "Kernel: $KERNEL_VERSION" >&2
+            echo "Manager: $MANAGER_VERSION" >&2
+            exit 1
+        }
+
+        VERSION="$KERNEL_VERSION"
+
+        VERSION_NAME="$(
+            git -C "$SOURCE" describe \
+                --tags --always --abbrev=0 \
+                --match 'v[0-9]*' 2>/dev/null || true
+        )"
+
+        [[ -n "$VERSION_NAME" ]] || {
+            VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+        }
+
+        echo "KazeSU source commit: $COMMIT" >&2
+        echo "KazeSU commit count: $COUNT" >&2
+        echo "KazeSU kernel version: $KERNEL_VERSION" >&2
+        echo "KazeSU Manager version: $MANAGER_VERSION" >&2
+        echo "KazeSU source version: $VERSION_NAME" >&2
+        ;;
+
+    next)
+        BRANCH="$(git -C "$SOURCE" branch --show-current)"
+        BASE_BRANCH="${BRANCH%%-*}"
+
+        BASE_COMMIT="$(
+            git -C "$SOURCE" merge-base \
+                HEAD "refs/remotes/origin/$BASE_BRANCH" 2>/dev/null ||
+            git -C "$SOURCE" merge-base \
+                HEAD refs/remotes/origin/main 2>/dev/null ||
+            git -C "$SOURCE" rev-parse HEAD
+        )"
+
+        COUNT="$(git -C "$SOURCE" rev-list --count "$BASE_COMMIT")"
+        VERSION=$((30000 + COUNT))
+        VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+        ;;
+
+esac
+
+[[ "$VERSION" =~ ^[0-9]+$ ]] || {
+    echo "ERROR: Invalid resolved version: $VERSION" >&2
+    exit 1
+}
 
 echo "ROOT_LABEL=$LABEL"
 echo "ROOT_VERSION=$VERSION"
+echo "ROOT_VERSION_NAME=$VERSION_NAME"
 echo "ROOT_COMMIT=$COMMIT"
