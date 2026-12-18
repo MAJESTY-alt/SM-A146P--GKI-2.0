@@ -192,6 +192,11 @@ jobs:
           sed -n '1,100p' \
             out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch
 
+      - name: Validate build scripts
+        run: |
+          bash -n scripts/build_ksu.sh
+          bash -n scripts/resolve_manager_version.sh
+      
       - name: Build kernel
         env:
           KSU_REF: ${{ inputs.ksu_ref }}
