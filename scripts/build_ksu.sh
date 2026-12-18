@@ -429,7 +429,7 @@ case "$KSU" in
         log "KazeSU version code: $KAZESU_VERSION_CODE"
         log "KazeSU source commit: $RESOLVED_COMMIT"
         ;;
-
+    esac
 # ---------------------------------------------------------
 # SUSFS preparation
 # ---------------------------------------------------------
