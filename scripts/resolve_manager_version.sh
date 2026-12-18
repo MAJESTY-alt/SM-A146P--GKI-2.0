@@ -163,6 +163,7 @@ case "$FLAVOR" in
             }
 
             VERSION=$((MANAGER_MAJOR * 10000 + COUNT + MANAGER_END))
+            ;;
     kazesu)
         KBUILD_FILE="$SOURCE/kernel/Kbuild"
         MANAGER_BUILD_FILE="$SOURCE/manager/build.gradle.kts"
