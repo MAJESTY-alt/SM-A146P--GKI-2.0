@@ -261,9 +261,7 @@ case "$FLAVOR" in
 
         KERNEL_VERSION=$((VERSION_BASE + COUNT + VERSION_OFFSET))
 
-        MANAGER_VERSION=$(
-            (MANAGER_MAJOR * 10000) + COUNT + MANAGER_END
-        )
+        MANAGER_VERSION=$((MANAGER_MAJOR * 10000 + COUNT + MANAGER_END))
 
         [[ "$KERNEL_VERSION" -eq "$MANAGER_VERSION" ]] || {
             echo "ERROR: KazeSU kernel/Manager version calculation mismatch." >&2
