@@ -239,6 +239,11 @@ jobs:
           fi
 
       - name: Resolve root manager version and filename
+    if: ${{ !inputs.config_only }}
+      shell: bash
+        env:
+          GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
+        run: |
         if: ${{ !inputs.config_only }}
         shell: bash
         run: |
