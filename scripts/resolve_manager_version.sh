@@ -50,7 +50,6 @@ if [[ "$FLAVOR" == "finasu" ]]; then
 
 elif [[ "$FLAVOR" == "sukisu" ]]; then
 
-    # Reuse the exact version code from the kernel build.
     BUILD_VERSION_FILE="$ROOT/out/dist/sukisu-version-code.txt"
     BUILD_COMMIT_FILE="$ROOT/out/dist/sukisu-source-commit.txt"
 
@@ -69,92 +68,146 @@ elif [[ "$FLAVOR" == "sukisu" ]]; then
             exit 1
         }
 
+        echo "Using saved SukiSU version code: $VERSION" >&2
+
     else
 
-        # Official SukiSU repository:
-        # https://git.zako.shirkneko.top:20004/shirkneko/SukiSU
-        #
-        # Do NOT use the GitHub mirror's commit count here.
-        # Resolve the official main branch commit count instead.
+        MAKEFILE="$SOURCE/kernel/Makefile"
 
-        API_URL="${SUKISU_VERSION_API_URL:-https://git.nya.shirkneko.top:20003/api/v1/repos/shirkneko/SukiSU/commits?sha=main&limit=1}"
-        
-        echo "Resolving SukiSU version from official Forgejo API"
-        echo "API: $API_URL"
+        [[ -f "$MAKEFILE" ]] || {
+            echo "ERROR: SukiSU kernel Makefile not found." >&2
+            exit 1
+        }
 
-        API_HEADERS="$(
-            curl -fsSL \
+        # Read the version constants from the actual upstream Makefile.
+        VERSION_BASE="$(
+            sed -nE \
+                's/^VERSION_BASE[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                "$MAKEFILE" | head -n1
+        )"
+
+        VERSION_OFFSET="$(
+            sed -nE \
+                's/^VERSION_OFFSET[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                "$MAKEFILE" | head -n1
+        )"
+
+        [[ "$VERSION_BASE" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Could not read SukiSU VERSION_BASE." >&2
+            exit 1
+        }
+
+        [[ "$VERSION_OFFSET" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Could not read SukiSU VERSION_OFFSET." >&2
+            exit 1
+        }
+
+        echo "SukiSU version constants: BASE=$VERSION_BASE OFFSET=$VERSION_OFFSET" >&2
+
+        # Upstream uses the SukiSU-Nova GitHub main branch.
+        # It checks the GitHub pagination Link header first.
+        API_URL="https://api.github.com/repos/SukiSU-Nova/SukiSU-Nova/commits?sha=main&per_page=1"
+
+        echo "Resolving SukiSU version using upstream GitHub API method." >&2
+
+        AUTH_HEADER=()
+
+        if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+            AUTH_HEADER=(-H "Authorization: Bearer $GITHUB_TOKEN")
+        elif [[ -n "${GH_TOKEN:-}" ]]; then
+            AUTH_HEADER=(-H "Authorization: Bearer $GH_TOKEN")
+        fi
+
+        API_HEADERS=""
+
+        if API_HEADERS="$(
+            curl -fsSI \
                 --retry 3 \
                 --retry-delay 2 \
                 --connect-timeout 15 \
                 --max-time 60 \
-                -H "Accept: application/json" \
+                -H "Accept: application/vnd.github+json" \
                 -H "User-Agent: MAJESTY-Kernel-Version-Resolver" \
-                -D - \
-                -o /dev/null \
-                "$API_URL"
-        )" || {
-            echo "ERROR: Could not query the official SukiSU Forgejo API." >&2
-            echo "Refusing to use an outdated GitHub mirror count." >&2
-            exit 1
-        }
+                "${AUTH_HEADER[@]}" \
+                "$API_URL" 2>/dev/null
+        )"; then
 
-        # First choice: Forgejo/Gitea total-count header.
-        COUNT="$(
-            printf '%s\n' "$API_HEADERS" |
-                tr -d '\r' |
-                awk '
-                    tolower($1) == "x-total-count:" {
-                        value = $2
-                    }
-                    END {
-                        print value
-                    }
-                '
-        )"
-
-        # Second choice: pagination Link header.
-        if [[ ! "$COUNT" =~ ^[0-9]+$ ]]; then
             COUNT="$(
                 printf '%s\n' "$API_HEADERS" |
                     tr -d '\r' |
                     grep -i '^link:' |
                     sed -nE \
                         's/.*[?&]page=([0-9]+)[^>]*>;[[:space:]]*rel="last".*/\1/p' |
-                    tail -n 1
+                    tail -n1
             )"
+
+        else
+            COUNT=""
+            echo "WARNING: GitHub API request failed; trying local Git count." >&2
+        fi
+
+        COUNT_SOURCE="GitHub API"
+
+        # Match upstream's local Git fallback if the API count is unavailable.
+        if [[ ! "$COUNT" =~ ^[0-9]+$ ]]; then
+
+            echo "GitHub pagination count unavailable." >&2
+            echo "Fetching upstream SukiSU main branch for local fallback." >&2
+
+            git -C "$SOURCE" fetch --quiet --force origin \
+                "+refs/heads/main:refs/remotes/origin/main" 2>/dev/null || true
+
+            if git -C "$SOURCE" rev-parse --verify --quiet \
+                refs/remotes/origin/main >/dev/null; then
+
+                COUNT="$(
+                    git -C "$SOURCE" rev-list --count refs/remotes/origin/main
+                )"
+
+            elif git -C "$SOURCE" rev-parse --verify --quiet \
+                refs/heads/main >/dev/null; then
+
+                COUNT="$(
+                    git -C "$SOURCE" rev-list --count refs/heads/main
+                )"
+
+            else
+                COUNT=""
+            fi
+
+            COUNT_SOURCE="local Git main branch"
         fi
 
         [[ "$COUNT" =~ ^[0-9]+$ ]] || {
-            echo "ERROR: Could not resolve the official SukiSU main branch commit count." >&2
-            echo "Forgejo did not return a valid X-Total-Count or last-page Link header." >&2
+            echo "ERROR: Unable to resolve SukiSU main branch commit count." >&2
+            echo "Neither GitHub pagination nor local Git fallback worked." >&2
             exit 1
         }
 
-        # Match the SukiSU builtin-new kernel Makefile:
-        # VERSION_BASE=30000
-        # VERSION_OFFSET=4001
-        VERSION_BASE=30000
-        VERSION_OFFSET=4001
+        (( COUNT > VERSION_OFFSET )) || {
+            echo "ERROR: SukiSU commit count is too low: $COUNT" >&2
+            exit 1
+        }
 
+        # Exact upstream formula:
+        # KSU_VERSION = VERSION_BASE + LOCAL_COUNT - VERSION_OFFSET
         VERSION=$((VERSION_BASE + COUNT - VERSION_OFFSET))
 
-        (( VERSION > 0 )) || {
-            echo "ERROR: Invalid SukiSU version calculated: $VERSION" >&2
+        [[ "$VERSION" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Invalid calculated SukiSU version: $VERSION" >&2
             exit 1
         }
 
-        # Safety check: do not silently build with the old 30007 value.
-        # The currently installed Manager reports version code 41184.
-        if (( VERSION < 40000 )); then
+        (( VERSION >= 40000 )) || {
             echo "ERROR: Resolved SukiSU version is unexpectedly low: $VERSION" >&2
-            echo "Expected the current 4xxxx Manager version series." >&2
             echo "Refusing to build a potentially mismatched kernel." >&2
             exit 1
-        fi
+        }
 
-        echo "SukiSU official main commit count: $COUNT"
-        echo "SukiSU version calculation: $VERSION_BASE + $COUNT - $VERSION_OFFSET"
+        echo "SukiSU count source: $COUNT_SOURCE" >&2
+        echo "SukiSU main commit count: $COUNT" >&2
+        echo "SukiSU version calculation: $VERSION_BASE + $COUNT - $VERSION_OFFSET" >&2
+        echo "Resolved SukiSU version code: $VERSION" >&2
     fi
 
 elif [[ "$FLAVOR" == "kazesu" ]]; then
