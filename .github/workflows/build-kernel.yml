@@ -24,6 +24,12 @@ on:
         default: false
         required: true
 
+      generate_manifest:
+        description: "Generate and upload build manifest"
+        type: boolean
+        default: false
+        required: true
+  
       release_mode:
         description: "Choose whether to publish a GitHub Release"
         type: choice
@@ -194,6 +200,7 @@ jobs:
           KERNEL_VERSION: "6.6.127"
           SKIP_SUSFS: "0"
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
+          GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
           EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
         run: |
