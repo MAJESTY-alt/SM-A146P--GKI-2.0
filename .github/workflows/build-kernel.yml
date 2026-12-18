@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || format('["{0}"]', inputs.ksu || 'next')) }}
+        ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || inputs.ksu == 'ksun' && '["next"]' || format('["{0}"]', inputs.ksu || 'next')) }}
 
     runs-on: ubuntu-24.04
     timeout-minutes: 180
