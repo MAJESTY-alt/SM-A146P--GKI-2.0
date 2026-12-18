@@ -37,11 +37,12 @@ case "$KSU" in
     kazesu)
         KSU_MODE="builtin"
         KAZESU_REF="${KAZESU_REF:-}"
+        KAZESU_BRANCH="${KAZESU_BRANCH:-main}"
         KAZESU_REPO="${KAZESU_REPO:-https://github.com/KazeSU/KazeSU.git}"
         KSU_DIRNAME="KernelSU"
         KSU_LABEL="KAZESU"
         ;;
-    none)
+     none)
         KSU_MODE="none"
         KSU_LABEL="NONE"
         ;;
@@ -288,6 +289,7 @@ KSU_SRC=""
 KSU_VERSION="none"
 KSU_COMMIT="none"
 SUKISU_VERSION_CODE=""
+KAZESU_VERSION_CODE=""
 
 case "$KSU" in
     sukisu)
@@ -391,25 +393,42 @@ case "$KSU" in
             "$KSU_SRC" \
             "$KAZESU_REPO" \
             "$KAZESU_REF" \
-            "" \
-            release
+            "$KAZESU_BRANCH" \
+            branch
 
         setup_builtin
+
+        VERSION_INFO="$(
+            bash "$ROOT/scripts/resolve_manager_version.sh" \
+                "$ROOT" kazesu
+        )"
+
+        RESOLVED_LABEL=""
+        RESOLVED_VERSION=""
+        RESOLVED_COMMIT=""
+
+        while IFS='=' read -r key value; do
+            case "$key" in
+                ROOT_LABEL) RESOLVED_LABEL="$value" ;;
+                ROOT_VERSION) RESOLVED_VERSION="$value" ;;
+                ROOT_COMMIT) RESOLVED_COMMIT="$value" ;;
+            esac
+        done <<< "$VERSION_INFO"
+
+        [[ "$RESOLVED_LABEL" == "KAZESU" ]] || \
+            die "Unexpected KazeSU root label"
+
+        [[ "$RESOLVED_VERSION" =~ ^[0-9]+$ ]] || \
+            die "Invalid KazeSU version code"
+
+        [[ "$RESOLVED_COMMIT" == "$(git -C "$KSU_SRC" rev-parse HEAD)" ]] || \
+            die "KazeSU source commit mismatch"
+
+        KAZESU_VERSION_CODE="$RESOLVED_VERSION"
+
+        log "KazeSU version code: $KAZESU_VERSION_CODE"
+        log "KazeSU source commit: $RESOLVED_COMMIT"
         ;;
-
-    none)
-        remove_builtin
-        ;;
-esac
-
-if [ "$KSU" != none ]; then
-    KSU_COMMIT="$(git -C "$KSU_SRC" rev-parse HEAD)"
-    KSU_VERSION="$(git -C "$KSU_SRC" describe --tags --always)"
-
-    log "Root manager: $KSU_LABEL"
-    log "Root version: $KSU_VERSION"
-    log "Root commit: $KSU_COMMIT"
-fi
 
 # ---------------------------------------------------------
 # SUSFS preparation
@@ -457,10 +476,17 @@ MAKE_ARGS=(
 # to recursive kernel make calls through MAKEFLAGS.
 if [ "$KSU" = "sukisu" ]; then
     [ -n "$SUKISU_VERSION_CODE" ] || \
-        die "SukiSU version code was not resolved; refusing to build an incompatible kernel"
+        die "SukiSU version code was not resolved"
 
     MAKE_ARGS+=("KSU_VERSION=$SUKISU_VERSION_CODE")
-    log "Overriding SukiSU KSU_VERSION for compilation: $SUKISU_VERSION_CODE"
+    log "SukiSU KSU_VERSION: $SUKISU_VERSION_CODE"
+
+elif [ "$KSU" = "kazesu" ]; then
+    [ -n "$KAZESU_VERSION_CODE" ] || \
+        die "KazeSU version code was not resolved"
+
+    MAKE_ARGS+=("KSU_VERSION=$KAZESU_VERSION_CODE")
+    log "KazeSU KSU_VERSION: $KAZESU_VERSION_CODE"
 fi
 
 if [ "$KSU" = finasu ]; then
@@ -662,7 +688,9 @@ if [ "${GENERATE_MANIFEST:-1}" = "1" ]; then
         echo "Root version: $KSU_VERSION"
 
         if [ "$KSU" = "sukisu" ]; then
-            echo "Root version code: $SUKISU_VERSION_CODE"
+            echo "SukiSU kernel version code: $SUKISU_VERSION_CODE"
+        elif [ "$KSU" = "kazesu" ]; then
+            echo "KazeSU kernel/Manager expected version code: $KAZESU_VERSION_CODE"
         fi
 
         echo "Root source revision: $KSU_COMMIT"
