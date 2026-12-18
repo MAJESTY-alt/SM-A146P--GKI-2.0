@@ -605,44 +605,55 @@ RELEASE="$(cat "$BUILD_OBJ/include/config/kernel.release")"
 echo "$RELEASE" > "$DIST/kernel.release"
 
 # ---------------------------------------------------------
-# Build manifest
+# Build manifest (optional)
 # ---------------------------------------------------------
 
-get_revision() {
-    local dir="$1"
+if [ "${GENERATE_MANIFEST:-1}" = "1" ]; then
 
-    if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-        git -C "$dir" rev-parse HEAD
-    else
-        echo "unknown"
-    fi
-}
+    get_revision() {
+        local dir="$1"
 
-{
-    echo "Device: Samsung Galaxy A14 5G"
-    echo "Model: SM-A146P"
-    echo "Platform: MT6833"
-    echo "Android target: 15"
-    echo "Kernel target: 6.6"
-    echo "Kernel version metadata: $KERNEL_VERSION"
-    echo "Kernel source version before metadata override: $KERNEL_SOURCE_VERSION"
-    echo "Root flavor: $KSU"
-    echo "Root version: $KSU_VERSION"
-    if [ "$KSU" = "sukisu" ]; then
-        echo "Root version code: $SUKISU_VERSION_CODE"
-    fi
-    echo "Root source revision: $KSU_COMMIT"
-    echo "SUSFS enabled: $SUSFS_ENABLED"
-    echo "Kernel release: $RELEASE"
-    echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
-    echo "Device modules revision: $(get_revision "$DM_DIR")"
-    echo "Compiler: $(clang --version | head -n1)"
-    echo "Build date UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "GitHub run number: ${GITHUB_RUN_NUMBER:-local}"
-    echo "GitHub run attempt: ${GITHUB_RUN_ATTEMPT:-local}"
-    echo "Config SHA256:"
-    sha256sum "$BUILD_OBJ/.config"
-} > "$DIST/build-manifest.txt"
+        if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            git -C "$dir" rev-parse HEAD
+        else
+            echo "unknown"
+        fi
+    }
 
-log "Build manifest generated: $DIST/build-manifest.txt"
+    {
+        echo "Device: Samsung Galaxy A14 5G"
+        echo "Model: SM-A146P"
+        echo "Platform: MT6833"
+        echo "Android target: 15"
+        echo "Kernel target: 6.6"
+        echo "Kernel version metadata: $KERNEL_VERSION"
+        echo "Kernel source version before metadata override: $KERNEL_SOURCE_VERSION"
+        echo "Root flavor: $KSU"
+        echo "Root version: $KSU_VERSION"
+
+        if [ "$KSU" = "sukisu" ]; then
+            echo "Root version code: $SUKISU_VERSION_CODE"
+        fi
+
+        echo "Root source revision: $KSU_COMMIT"
+        echo "SUSFS enabled: $SUSFS_ENABLED"
+        echo "Kernel release: $RELEASE"
+        echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
+        echo "Device modules revision: $(get_revision "$DM_DIR")"
+        echo "Compiler: $(clang --version | head -n1)"
+        echo "Build date UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        echo "GitHub run number: ${GITHUB_RUN_NUMBER:-local}"
+        echo "GitHub run attempt: ${GITHUB_RUN_ATTEMPT:-local}"
+        echo "Config SHA256:"
+        sha256sum "$BUILD_OBJ/.config"
+
+    } > "$DIST/build-manifest.txt"
+
+    log "Build manifest generated: $DIST/build-manifest.txt"
+
+else
+    rm -f "$DIST/build-manifest.txt"
+    log "Build manifest generation disabled"
+fi
+
 log "Build completed successfully"
