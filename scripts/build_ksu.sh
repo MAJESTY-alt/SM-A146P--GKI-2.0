@@ -214,6 +214,70 @@ resolve_source() {
     log "Selected commit: $(git -C "$source" rev-parse HEAD)"
 }
 
+
+# ---------------------------------------------------------
+# SukiSU-Nova kernel/manager version synchronization
+# ---------------------------------------------------------
+
+patch_sukisu_version() {
+    local kbuild="$KSU_SRC/kernel/Kbuild"
+
+    [ -f "$kbuild" ] || die "SukiSU-Nova Kbuild not found: $kbuild"
+    command -v python3 >/dev/null || die "python3 is required"
+
+    log "Synchronizing SukiSU-Nova kernel version with manager HEAD count"
+
+    python3 - "$kbuild" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+
+old_count = "git_commit_count = $(shell cd $(KSU_SRC) && { $(GIT_BIN) rev-list --count $(REPO_BRANCH) 2>/dev/null || $(GIT_BIN) rev-list --count origin/$(REPO_BRANCH) 2>/dev/null; })"
+new_count = "git_commit_count = $(shell cd $(KSU_SRC) && $(GIT_BIN) rev-list --count HEAD 2>/dev/null)"
+
+old_local = "LOCAL_COUNT     := $(if $(RELEASE_COMMITS),$(RELEASE_COMMITS),$(git_commit_count))"
+new_local = "LOCAL_COUNT     := $(git_commit_count)"
+
+if (
+    text.count(old_count) == 1
+    and text.count(old_local) == 1
+    and new_count not in text
+    and new_local not in text
+):
+    text = text.replace(old_count, new_count, 1)
+    text = text.replace(old_local, new_local, 1)
+
+elif (
+    text.count(new_count) == 1
+    and text.count(new_local) == 1
+    and old_count not in text
+    and old_local not in text
+):
+    print("SukiSU-Nova version calculation is already patched.")
+
+else:
+    raise SystemExit(
+        "Unexpected SukiSU-Nova Kbuild version block. "
+        "Refusing to apply an unsafe patch."
+    )
+
+guard = """ifeq ($(strip $(LOCAL_COUNT)),)
+$(error Unable to determine SukiSU-Nova HEAD commit count; refusing a mismatched manager version)
+endif"""
+
+if guard not in text:
+    if text.count(new_local) != 1:
+        raise SystemExit("Could not locate LOCAL_COUNT safely.")
+    text = text.replace(new_local, new_local + "\n" + guard, 1)
+
+path.write_text(text)
+print("SukiSU-Nova version synchronization patch applied.")
+PY
+}
+
+
 # ---------------------------------------------------------
 # Built-in integration hooks
 # ---------------------------------------------------------
