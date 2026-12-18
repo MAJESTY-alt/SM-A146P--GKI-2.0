@@ -335,6 +335,7 @@ case "$KSU" in
             "$KSU_BRANCH" \
             branch
 
+        patch_sukisu_version
         setup_builtin
 
         # Remove markers left by any previous local build so this run queries
