@@ -156,6 +156,8 @@ case "$FLAVOR" in
 
             VERSION=$((VERSION_BASE + COUNT - VERSION_OFFSET))
 
+            mkdir -p "$(dirname "$BUILD_VERSION_FILE")"
+
             printf '%s\n' "$VERSION" > "$BUILD_VERSION_FILE"
             printf '%s\n' "$COMMIT" > "$BUILD_COMMIT_FILE"
 
