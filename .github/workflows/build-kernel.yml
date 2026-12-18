@@ -29,7 +29,7 @@ on:
         type: boolean
         default: false
         required: true
-  
+
       release_mode:
         description: "Choose whether to publish a GitHub Release"
         type: choice
@@ -220,19 +220,20 @@ jobs:
           else
             test -s out/dist/Image
             test -s out/dist/kernel.release
-          if [ "$GENERATE_MANIFEST" = "1" ]; then
-              test -s out/dist/build-manifest.txt
-            fi
             test -s out/dist/kernel.config
 
             CONFIG_FILE="out/dist/kernel.config"
 
-            {
-              echo ""
-              echo "========== SUSFS CONFIG AUDIT =========="
-              grep -E '^(CONFIG_KSU_SUSFS|# CONFIG_KSU_SUSFS)' "$CONFIG_FILE" || echo "No SUSFS config symbols found"
-              echo "========================================"
-            } >> out/dist/build-manifest.txt
+            if [ "$GENERATE_MANIFEST" = "1" ]; then
+              test -s out/dist/build-manifest.txt
+
+              {
+                echo ""
+                echo "========== SUSFS CONFIG AUDIT =========="
+                grep -E '^(CONFIG_KSU_SUSFS|# CONFIG_KSU_SUSFS)' "$CONFIG_FILE" || echo "No SUSFS config symbols found"
+                echo "========================================"
+              } >> out/dist/build-manifest.txt
+            fi
 
             echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
           fi
@@ -299,16 +300,18 @@ jobs:
           echo "Kernel version: $KREL"
           echo "AnyKernel filename: $AK3_FILENAME"
 
-          {
-            echo ""
-            echo "Root manager: $ROOT_LABEL"
-            echo "Root manager version: $ROOT_VERSION"
-            echo "Root manager commit: $ROOT_COMMIT"
-            echo "AnyKernel filename: $AK3_FILENAME"
-          } >> out/dist/build-manifest.txt
+          if [ "$GENERATE_MANIFEST" = "1" ]; then
+            {
+              echo ""
+              echo "Root manager: $ROOT_LABEL"
+              echo "Root manager version: $ROOT_VERSION"
+              echo "Root manager commit: $ROOT_COMMIT"
+              echo "AnyKernel filename: $AK3_FILENAME"
+            } >> out/dist/build-manifest.txt
+          fi
 
       - name: Verify build manifest
-        if: ${{ !inputs.config_only }}
+        if: ${{ !inputs.config_only && inputs.generate_manifest }}
         run: |
           set -euo pipefail
           test -s out/dist/build-manifest.txt
@@ -373,7 +376,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload build manifest
-        if: ${{ !inputs.config_only }}
+        if: ${{ !inputs.config_only && inputs.generate_manifest }}
         uses: actions/upload-artifact@v4
         with:
           name: SM-A146P-${{ env.ROOT_LABEL }}-BUILD-MANIFEST
