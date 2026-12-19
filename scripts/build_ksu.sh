@@ -655,10 +655,11 @@ case "$KSU" in
         fi
         ;;
 
-   bakasu)
+    bakasu)
         check_cfg KSU y
-        check_cfg KSU_TRACEPOINT_HOOK y
-        check_cfg KSU_SUSFS n
+        check_cfg KSU_SUSFS y
+        check_cfg KSU_TRACEPOINT_HOOK n
+        check_cfg KSU_SUSFS_PRIORITY_UID_FILTER y
         check_cfg KALLSYMS_ALL y
         check_cfg KPROBES y
         check_cfg EXT4_FS y
