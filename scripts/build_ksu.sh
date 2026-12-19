@@ -42,6 +42,15 @@ case "$KSU" in
         KSU_DIRNAME="KernelSU"
         KSU_LABEL="KAZESU"
         ;;
+    bakasu)
+        KSU_MODE="builtin"
+        BAKASU_REF="${BAKASU_REF:-}"
+        BAKASU_BRANCH="${BAKASU_BRANCH:-main}"
+        BAKASU_REPO="${BAKASU_REPO:-https://github.com/Baka-SU/BakaSU.git}"
+        KSU_DIRNAME="BakaSU"
+        KSU_LABEL="BAKASU"
+        ;;
+     
      none)
         KSU_MODE="none"
         KSU_LABEL="NONE"
@@ -431,6 +440,20 @@ case "$KSU" in
         log "KazeSU version code: $KAZESU_VERSION_CODE"
         log "KazeSU source commit: $RESOLVED_COMMIT"
         ;;
+    
+    bakasu)
+        KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
+
+        resolve_source \
+            "$KSU_SRC" \
+            "$BAKASU_REPO" \
+            "$BAKASU_REF" \
+            "$BAKASU_BRANCH" \
+            branch
+
+        setup_builtin
+        ;;
+    
     esac
 # ---------------------------------------------------------
 # SUSFS preparation
@@ -445,6 +468,9 @@ if [ "${SKIP_SUSFS:-0}" != 1 ]; then
             ;;
         kazesu)
             log "SUSFS skipped for KazeSU"
+            ;;
+        bakasu)
+            log "SUSFS skipped for BakaSU GKI 2.0 tracepoint build"
             ;;
     esac
 fi
@@ -529,6 +555,9 @@ case "$KSU" in
         ;;
     next)
         FRAGMENTS+=("$ROOT/scripts/configs/ksu.config")
+        ;;
+  bakasu)
+        FRAGMENTS+=("$ROOT/scripts/configs/bakasu.config")
         ;;
 esac
 
@@ -626,6 +655,16 @@ case "$KSU" in
         fi
         ;;
 
+   bakasu)
+        check_cfg KSU y
+        check_cfg KSU_TRACEPOINT_HOOK y
+        check_cfg KSU_SUSFS n
+        check_cfg KALLSYMS_ALL y
+        check_cfg KPROBES y
+        check_cfg EXT4_FS y
+        check_cfg SECURITY_DEFEX n
+        ;;
+    
     none)
         check_cfg KSU undef
         ;;
