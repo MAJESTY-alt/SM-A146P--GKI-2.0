@@ -71,98 +71,84 @@ case "$FLAVOR" in
             }
 
         else
-            MAKEFILE="$SOURCE/kernel/Makefile"
+            KBUILD_FILE="$SOURCE/kernel/Kbuild"
 
-            [[ -f "$MAKEFILE" ]] || {
-                echo "ERROR: SukiSU kernel Makefile missing." >&2
+            [[ -f "$KBUILD_FILE" ]] || {
+                echo "ERROR: SukiSU kernel/Kbuild missing: $KBUILD_FILE" >&2
                 exit 1
             }
 
             VERSION_BASE="$(
                 sed -nE \
-                    's/^VERSION_BASE[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
-                    "$MAKEFILE" | head -n1
+                    's/^[[:space:]]*VERSION_BASE[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                    "$KBUILD_FILE" | head -n1
             )"
 
             VERSION_OFFSET="$(
                 sed -nE \
-                    's/^VERSION_OFFSET[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
-                    "$MAKEFILE" | head -n1
+                    's/^[[:space:]]*VERSION_OFFSET[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
+                    "$KBUILD_FILE" | head -n1
+            )"
+
+            VERSION_BRANCH="$(
+                sed -nE \
+                    's/^[[:space:]]*REPO_BRANCH[[:space:]]*:?=[[:space:]]*([A-Za-z0-9._/-]+).*$/\1/p' \
+                    "$KBUILD_FILE" | head -n1
             )"
 
             [[ "$VERSION_BASE" =~ ^[0-9]+$ ]] || {
-                echo "ERROR: Invalid SukiSU VERSION_BASE." >&2
+                echo "ERROR: Cannot read SukiSU VERSION_BASE." >&2
                 exit 1
             }
 
-            [[ "$VERSION_OFFSET" =~ ^[0-9]+$ ]] || {
-                echo "ERROR: Invalid SukiSU VERSION_OFFSET." >&2
+            [[ "$VERSION_OFFSET" =~ ^-?[0-9]+$ ]] || {
+                echo "ERROR: Cannot read SukiSU VERSION_OFFSET." >&2
                 exit 1
             }
 
-           # Resolve Manager version from upstream main
-            git -C "$SOURCE" fetch --quiet --force origin \
-                "+refs/heads/main:refs/remotes/origin/main"
-
-            MANAGER_BUILD_FILE="$ROOT/out/dist/sukisu-manager-build.gradle.kts"
-            MANAGER_APP_BUILD_FILE="$ROOT/out/dist/sukisu-manager-app-build.gradle.kts"
-            mkdir -p "$(dirname "$MANAGER_BUILD_FILE")"
-
-            git -C "$SOURCE" show \
-                refs/remotes/origin/main:manager/build.gradle.kts \
-                > "$MANAGER_BUILD_FILE"
-
-            git -C "$SOURCE" show \
-                refs/remotes/origin/main:manager/app/build.gradle.kts \
-                > "$MANAGER_APP_BUILD_FILE"
-
-            MANAGER_MAJOR="$(
-                sed -nE 's/^[[:space:]]*val major = ([0-9]+).*$/\1/p' \
-                    "$MANAGER_BUILD_FILE" | head -n1
-            )"
-
-            MANAGER_END="$(
-                sed -nE 's/^[[:space:]]*val end = ([0-9]+).*$/\1/p' \
-                    "$MANAGER_BUILD_FILE" | head -n1
-            )"
-
-            [[ "$MANAGER_MAJOR" =~ ^[0-9]+$ ]] || {
-                echo "ERROR: Cannot read Manager major version." >&2
+            [[ -n "$VERSION_BRANCH" ]] || {
+                echo "ERROR: Cannot read SukiSU REPO_BRANCH." >&2
                 exit 1
             }
 
-            [[ "$MANAGER_END" =~ ^-?[0-9]+$ ]] || {
-                echo "ERROR: Cannot read Manager version offset." >&2
-                exit 1
-            }
-
-            grep -Fq 'return major * 10000 + commitCount + end' \
-                "$MANAGER_BUILD_FILE" || {
-                    echo "ERROR: Unknown Manager version formula." >&2
+            grep -Eq \
+                'KSU_VERSION[[:space:]]*:?[[:space:]]*=.*VERSION_BASE.*LOCAL_COUNT.*VERSION_OFFSET' \
+                "$KBUILD_FILE" || {
+                    echo "ERROR: Unknown SukiSU upstream version formula." >&2
                     exit 1
                 }
 
-            grep -Fq 'versionCode = managerVersionCode' \
-                "$MANAGER_APP_BUILD_FILE" || {
-                    echo "ERROR: Manager app version assignment changed." >&2
-                    exit 1
-                }
-
-            [[ "$VERSION_BASE" -eq "$((MANAGER_MAJOR * 10000))" ]] || {
-                echo "ERROR: Kernel and Manager version bases disagree." >&2
-                exit 1
-            }
+            # Fetch complete upstream Manager version history.
+            if [[ "$(git -C "$SOURCE" rev-parse --is-shallow-repository)" == "true" ]]; then
+                git -C "$SOURCE" fetch --quiet --unshallow origin \
+                    "+refs/heads/$VERSION_BRANCH:refs/remotes/origin/$VERSION_BRANCH"
+            else
+                git -C "$SOURCE" fetch --quiet --force origin \
+                    "+refs/heads/$VERSION_BRANCH:refs/remotes/origin/$VERSION_BRANCH"
+            fi
 
             COUNT="$(
-                git -C "$SOURCE" rev-list --count refs/remotes/origin/main
+                git -C "$SOURCE" rev-list --count \
+                    "refs/remotes/origin/$VERSION_BRANCH"
             )"
 
             [[ "$COUNT" =~ ^[0-9]+$ ]] || {
-                echo "ERROR: Cannot resolve Manager commit count." >&2
+                echo "ERROR: Cannot count SukiSU upstream commits." >&2
                 exit 1
             }
 
-        VERSION=$((MANAGER_MAJOR * 10000 + COUNT + MANAGER_END))
+            VERSION=$((VERSION_BASE + COUNT + VERSION_OFFSET))
+
+            VERSION_NAME="$(
+                git -C "$SOURCE" describe --tags --always \
+                    "refs/remotes/origin/$VERSION_BRANCH"
+            )"
+
+            echo "SukiSU version branch: $VERSION_BRANCH" >&2
+            echo "SukiSU commit count: $COUNT" >&2
+            echo "SukiSU Manager/kernel version code: $VERSION" >&2
+        fi
+        ;;
     kazesu)
         KBUILD_FILE="$SOURCE/kernel/Kbuild"
         MANAGER_BUILD_FILE="$SOURCE/manager/build.gradle.kts"
