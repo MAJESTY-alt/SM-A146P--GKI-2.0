@@ -470,7 +470,7 @@ if [ "${SKIP_SUSFS:-0}" != 1 ]; then
             log "SUSFS skipped for KazeSU"
             ;;
         bakasu)
-            log "SUSFS skipped for BakaSU GKI 2.0 tracepoint build"
+            SUSFS_ENABLED=1
             ;;
     esac
 fi
