@@ -14,7 +14,7 @@ case "$KSU" in
     sukisu)
         KSU_MODE="builtin"
         KSU_REF="${KSU_REF:-}"
-        KSU_BRANCH="builtin-new"
+        KSU_BRANCH="builtin"
         KSU_REPO="${KSU_REPO:-https://git.nya.shirkneko.top:20003/shirkneko/SukiSU.git}"
         KSU_DIRNAME="SukiSU-Nova"
         KSU_LABEL="SUKISU"
