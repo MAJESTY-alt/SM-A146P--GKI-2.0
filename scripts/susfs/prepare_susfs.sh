@@ -76,6 +76,20 @@ case "$KSU_FLAVOR" in
             die "KernelSU-Next SUSFS Kbuild integration missing"
         ;;
     
+    bakasu)
+        grep -q 'config KSU_SUSFS' "$KSU_SRC/kernel/Kconfig" ||
+            die "BakaSU SUSFS Kconfig missing"
+
+        grep -q 'include.*inline_hook_check.mk' "$KSU_SRC/kernel/Kbuild" ||
+            die "BakaSU inline-hook checker missing"
+
+        grep -q 'include.*susfs_compat.mk' "$KSU_SRC/kernel/Kbuild" ||
+            die "BakaSU SUSFS compatibility checker missing"
+
+        grep -q 'susfs_init();' "$KSU_SRC/kernel/core/init.c" ||
+            die "BakaSU SUSFS initialization missing"
+        ;;
+    
       *)
         die "SUSFS unsupported for root flavor: $KSU_FLAVOR"
         ;;
