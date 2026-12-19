@@ -73,27 +73,26 @@ case "$FLAVOR" in
         else
             VERSION_FILE="$SOURCE/kernel/kbuild-config/version.mk"
 
-            [[ -f "$KBUILD_FILE" ]] || {
-                echo "ERROR: SukiSU kernel/Kbuild missing: $KBUILD_FILE" >&2
-                exit 1
+            [[ -f ""$VERSION_FILE"" ]] || {
+                echo "ERROR: SukiSU version configuration missing: $VERSION_FILE" >&2
             }
 
             VERSION_BASE="$(
                 sed -nE \
                     's/^[[:space:]]*VERSION_BASE[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
-                    "$KBUILD_FILE" | head -n1
+                    ""$VERSION_FILE"" | head -n1
             )"
 
             VERSION_OFFSET="$(
                 sed -nE \
                     's/^[[:space:]]*VERSION_OFFSET[[:space:]]*:?=[[:space:]]*([0-9]+).*$/\1/p' \
-                    "$KBUILD_FILE" | head -n1
+                    ""$VERSION_FILE"" | head -n1
             )"
 
             VERSION_BRANCH="$(
                 sed -nE \
                     's/^[[:space:]]*REPO_BRANCH[[:space:]]*:?=[[:space:]]*([A-Za-z0-9._/-]+).*$/\1/p' \
-                    "$KBUILD_FILE" | head -n1
+                    ""$VERSION_FILE"" | head -n1
             )"
 
             [[ "$VERSION_BASE" =~ ^[0-9]+$ ]] || {
@@ -113,7 +112,7 @@ case "$FLAVOR" in
 
             grep -Eq \
                 'KSU_VERSION[[:space:]]*:?[[:space:]]*=.*VERSION_BASE.*LOCAL_COUNT.*VERSION_OFFSET' \
-                "$KBUILD_FILE" || {
+                ""$VERSION_FILE"" || {
                     echo "ERROR: Unknown SukiSU upstream version formula." >&2
                     exit 1
                 }
