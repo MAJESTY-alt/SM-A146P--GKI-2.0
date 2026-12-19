@@ -221,7 +221,7 @@ resolve_source() {
 # ---------------------------------------------------------
 
 patch_sukisu_version() {
-    local kbuild="$KSU_SRC/kernel/Kbuild"
+    local kbuild="$KSU_SRC/kernel/Makefile"
 
     log "Validating SukiSU-Nova upstream version configuration"
 
