@@ -85,8 +85,18 @@ case "$ROOT_FLAVOR" in
     
     bakasu)
         check_config KSU y
-        check_config KSU_TRACEPOINT_HOOK y
-        check_config KSU_SUSFS n
+        check_config KSU_SUSFS y
+        check_config KSU_TRACEPOINT_HOOK n
+        check_config KSU_SUSFS_SUS_PATH y
+        check_config KSU_SUSFS_SUS_MOUNT y
+        check_config KSU_SUSFS_SUS_KSTAT y
+        check_config KSU_SUSFS_SPOOF_UNAME y
+        check_config KSU_SUSFS_ENABLE_LOG y
+        check_config KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS y
+        check_config KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG y
+        check_config KSU_SUSFS_OPEN_REDIRECT y
+        check_config KSU_SUSFS_SUS_MAP y
+        check_config KSU_SUSFS_PRIORITY_UID_FILTER y
         check_config KALLSYMS_ALL y
         check_config KPROBES y
         check_config EXT4_FS y
