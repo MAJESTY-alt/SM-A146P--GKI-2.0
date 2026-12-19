@@ -137,7 +137,7 @@ case "$FLAVOR" in
                 exit 1
             }
 
-            VERSION=$((VERSION_BASE + COUNT + VERSION_OFFSET))
+            VERSION=$((VERSION_BASE + COUNT - VERSION_OFFSET))
 
             VERSION_NAME="$(
                 git -C "$SOURCE" describe --tags --always \
