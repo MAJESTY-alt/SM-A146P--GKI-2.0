@@ -44,18 +44,20 @@ case "$KSU_FLAVOR" in
         grep -q 'config KSU_SUSFS_INLINE_HOOK' "$KSU_SRC/kernel/Kconfig" ||
             die "Nova inline-hook Kconfig missing"
 
-        grep -q 'susfs_init();' "$KSU_SRC/kernel/ksu.c" ||
+        grep -RqsE --include='*.c' --include='*.h' \
+            'susfs_init[[:space:]]*\(' "$KSU_SRC/kernel" ||
             die "Nova SUSFS initialization missing"
 
-        grep -q 'CMD_SUSFS_ADD_SUS_PATH' \
-            "$KSU_SRC/kernel/supercall/supercall.c" ||
+        grep -RqsE --include='*.c' --include='*.h' \
+            'CMD_SUSFS_ADD_SUS_PATH' "$KSU_SRC/kernel" ||
             die "Nova SUSFS command handler missing"
 
-        grep -q 'CMD_SUSFS_SET_PRIORITY_UID_FILTER' \
-            "$KSU_SRC/kernel/supercall/supercall.c" ||
+        grep -RqsE --include='*.c' --include='*.h' \
+            'CMD_SUSFS_SET_PRIORITY_UID_FILTER' "$KSU_SRC/kernel" ||
             die "Nova priority UID command handler missing"
 
-        grep -q 'extension/susfs_extension.c' "$KSU_SRC/kernel/ksu.c" ||
+        grep -RqsE --include='*.c' --include='*.h' \
+            'extension/susfs_extension\.c' "$KSU_SRC/kernel" ||
             die "Nova unity-build extension include missing"
         ;;
 
