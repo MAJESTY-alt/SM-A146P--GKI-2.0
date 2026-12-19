@@ -30,10 +30,10 @@ case "$FLAVOR" in
         echo "Selected release: $LATEST_TAG"
         ;;
 
-    sukisu)
-        git fetch --quiet origin builtin-new
-        git checkout --quiet -B builtin-new FETCH_HEAD
-        echo "Selected branch: builtin-new"
+   sukisu)
+        git fetch --quiet origin builtin
+        git checkout --quiet -B builtin FETCH_HEAD
+        echo "Selected branch: builtin"
         ;;
 
     next)
