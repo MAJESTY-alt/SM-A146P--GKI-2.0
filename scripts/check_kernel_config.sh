@@ -82,6 +82,16 @@ case "$ROOT_FLAVOR" in
             check_config KSU_SUSFS_PRIORITY_UID_FILTER y
         fi
         ;;
+    
+    bakasu)
+        check_config KSU y
+        check_config KSU_TRACEPOINT_HOOK y
+        check_config KSU_SUSFS n
+        check_config KALLSYMS_ALL y
+        check_config KPROBES y
+        check_config EXT4_FS y
+        check_config SECURITY_DEFEX n
+        ;;
 
     next)
         check_config KSU y
