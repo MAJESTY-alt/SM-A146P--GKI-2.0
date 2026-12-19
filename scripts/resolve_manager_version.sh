@@ -71,7 +71,7 @@ case "$FLAVOR" in
             }
 
         else
-            KBUILD_FILE="$SOURCE/kernel/Makefile"
+            VERSION_FILE="$SOURCE/kernel/kbuild-config/version.mk"
 
             [[ -f "$KBUILD_FILE" ]] || {
                 echo "ERROR: SukiSU kernel/Kbuild missing: $KBUILD_FILE" >&2
