@@ -220,30 +220,32 @@ resolve_source() {
 # SukiSU-Nova kernel/manager version synchronization
 # ---------------------------------------------------------
 
-patch_sukisu_version() {
-    local kbuild="$KSU_SRC/kernel/Makefile"
+validate_sukisu_version() {
+    local kbuild="$KSU_SRC/kernel/Kbuild"
+    local version_mk="$KSU_SRC/kernel/kbuild-config/version.mk"
 
     log "Validating SukiSU-Nova upstream version configuration"
 
-    [ -f "$kbuild" ] || \
-        die "SukiSU-Nova kernel/Kbuild not found: $kbuild"
+    [ -f "$kbuild" ] || die "SukiSU kernel/Kbuild missing: $kbuild"
+    [ -f "$version_mk" ] || die "SukiSU version configuration missing: $version_mk"
 
-    grep -Eq '^[[:space:]]*VERSION_BASE[[:space:]]*:?=[[:space:]]*[0-9]+$' "$kbuild" || \
-        die "SukiSU VERSION_BASE not found in $kbuild"
+    grep -Eq '^[[:space:]]*VERSION_BASE[[:space:]]*:?=[[:space:]]*[0-9]+$' "$version_mk" ||
+        die "SukiSU VERSION_BASE missing"
 
-    grep -Eq '^[[:space:]]*VERSION_OFFSET[[:space:]]*:?=[[:space:]]*[0-9]+$' "$kbuild" || \
-        die "SukiSU VERSION_OFFSET not found in $kbuild"
+    grep -Eq '^[[:space:]]*VERSION_OFFSET[[:space:]]*:?=[[:space:]]*[0-9]+$' "$version_mk" ||
+        die "SukiSU VERSION_OFFSET missing"
 
-    grep -Eq '^[[:space:]]*REPO_BRANCH[[:space:]]*:?=[[:space:]]*[A-Za-z0-9._/-]+$' "$kbuild" || \
-        die "SukiSU REPO_BRANCH not found in $kbuild"
+    grep -Eq '^[[:space:]]*REPO_BRANCH[[:space:]]*:?=[[:space:]]*[A-Za-z0-9._/-]+$' "$version_mk" ||
+        die "SukiSU REPO_BRANCH missing"
 
-    grep -Eq 'KSU_VERSION[[:space:]]*:?[[:space:]]*=.*VERSION_BASE.*LOCAL_COUNT.*VERSION_OFFSET' "$kbuild" || \
-        die "Unrecognized SukiSU upstream version formula in $kbuild"
+    grep -Eq 'KSU_VERSION[[:space:]]*:=.*VERSION_BASE.*LOCAL_COUNT.*VERSION_OFFSET' "$version_mk" ||
+        die "Unrecognized SukiSU version formula"
 
-    log "Upstream Kbuild version formula verified"
-    log "Manager-compatible KSU_VERSION will be resolved automatically"
+    grep -Eq 'expr[[:space:]]+\$\(VERSION_BASE\)[[:space:]]+\+[[:space:]]+\$\(LOCAL_COUNT\)[[:space:]]+\+[[:space:]]+\$\(VERSION_OFFSET\)' "$version_mk" ||
+        die "Unexpected SukiSU version calculation"
+
+    log "SukiSU upstream version formula verified"
 }
-
 # ---------------------------------------------------------
 # Built-in integration hooks
 # ---------------------------------------------------------
