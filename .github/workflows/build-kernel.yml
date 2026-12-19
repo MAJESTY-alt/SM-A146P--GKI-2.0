@@ -275,13 +275,14 @@ jobs:
           KERNEL_VERSION="${KREL%%-*}"
           KERNEL_SUFFIX="${KREL##*-}"
 
+          
           case "$ROOT_LABEL" in
             SUKISU|KSUN|FINASU)
-              AK3_FILENAME="SM-A146P-${ROOT_LABEL}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              AK3_FILENAME="SM-A146P-${ROOT_LABEL}${ROOT_VERSION}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
               ;;
 
             KAZESU)
-              AK3_FILENAME="SM-A146P-KAZESU-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              AK3_FILENAME="SM-A146P-KAZESU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
               ;;
 
             NONE)
