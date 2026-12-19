@@ -90,7 +90,7 @@ case "$ROOT_FLAVOR" in
         check_config KALLSYMS_ALL y
         check_config KPROBES y
         check_config EXT4_FS y
-        check_config SECURITY_DEFEX y
+        check_config SECURITY_DEFEX n
         ;;
 
     next)
