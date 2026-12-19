@@ -46,8 +46,18 @@ VERSION_NAME=""
 case "$FLAVOR" in
 
     finasu)
+        COUNT="$(git -C "$SOURCE" rev-list --count HEAD)"
+
+        [[ "$COUNT" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Cannot count FinaSU commits." >&2
+            exit 1
+        }
+
+        VERSION=$((30000 + COUNT))
         VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
-        VERSION="${VERSION_NAME#v}"
+
+        echo "FinaSU commit count: $COUNT" >&2
+        echo "FinaSU Manager/kernel version: $VERSION" >&2
         ;;
 
     sukisu)
