@@ -7,7 +7,7 @@ on:
       ksu:
         description: "Select root flavor"
         type: choice
-        options: [ksun, finasu, sukisu, kazesu, all, none]
+        options: [ksun, finasu, sukisu, kazesu, bakasu, all, none]
         default: finasu
         required: true
 
@@ -57,7 +57,11 @@ on:
       kazesu_ref:
         description: "Optional KazeSU branch, tag or commit (empty = main)"
         default: ""
-
+      
+      bakasu_ref:
+        description: "Optional BakaSU branch, tag or commit (empty = main)"
+        default: ""      
+      
       localversion_suffix:
         description: "Optional suffix for uname -r"
         default: ""
@@ -87,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu"]' || inputs.ksu == 'ksun' && '["next"]' || format('["{0}"]', inputs.ksu || 'next')) }}
+        ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu","bakasu"]' || inputs.ksu == 'ksun' && '["next"]' || format('["{0}"]', inputs.ksu || 'next')) }}
 
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -202,6 +206,7 @@ jobs:
           KSU_REF: ${{ inputs.ksu_ref }}
           FINASU_REF: ${{ inputs.finasu_ref }}
           KAZESU_REF: ${{ inputs.kazesu_ref }}
+          BAKASU_REF: ${{ inputs.bakasu_ref }}
           KERNEL_VERSION: "6.6.127"
           SKIP_SUSFS: "0"
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
@@ -214,7 +219,8 @@ jobs:
           [ -n "$KSU_REF" ] || unset KSU_REF
           [ -n "$FINASU_REF" ] || unset FINASU_REF
           [ -n "$KAZESU_REF" ] || unset KAZESU_REF
-
+          [ -n "$BAKASU_REF" ] || unset BAKASU_REF
+          
           export CLANG_DIR="$HOME/clang"
 
           ./scripts/build_ksu.sh
@@ -285,7 +291,11 @@ jobs:
               AK3_FILENAME="SM-A146P-KAZESU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
               ;;
 
-            NONE)
+            BAKASU)
+              AK3_FILENAME="SM-A146P-BAKASU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              ;;          
+           
+             NONE)
               AK3_FILENAME="SM-A146P-NONE-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
               ;;
 
