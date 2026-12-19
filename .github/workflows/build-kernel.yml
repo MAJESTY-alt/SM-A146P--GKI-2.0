@@ -292,7 +292,7 @@ jobs:
               ;;
 
             BAKASU)
-              AK3_FILENAME="SM-A146P-BAKASU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
+              AK3_FILENAME="SM-A146P-BAKASU${ROOT_VERSION}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
               ;;          
            
              NONE)
