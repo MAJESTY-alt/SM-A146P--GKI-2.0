@@ -21,8 +21,12 @@ case "$FLAVOR" in
     kazesu)
         SOURCE="$ROOT/kernel-6.6/KernelSU"
         LABEL="KAZESU"
-        ;;
-    none)
+        ;;    
+    bakasu)
+        SOURCE="$ROOT/kernel-6.6/BakaSU"
+        LABEL="BAKASU"
+        ;;    
+     none)
         echo "ROOT_LABEL=NONE"
         echo "ROOT_VERSION=none"
         echo "ROOT_VERSION_NAME=none"
@@ -297,7 +301,21 @@ case "$FLAVOR" in
         VERSION=$((30000 + COUNT))
         VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
         ;;
+    
+   bakasu)
+        COUNT="$(git -C "$SOURCE" rev-list --count HEAD)"
 
+        [[ "$COUNT" =~ ^[0-9]+$ ]] || {
+            echo "ERROR: Cannot count BakaSU commits." >&2
+            exit 1
+        }
+
+        VERSION=$((30000 + COUNT + 700))
+        VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+
+        echo "BakaSU commit count: $COUNT" >&2
+        echo "BakaSU Manager/kernel version: $VERSION" >&2
+        ;;
 esac
 
 [[ "$VERSION" =~ ^[0-9]+$ ]] || {
