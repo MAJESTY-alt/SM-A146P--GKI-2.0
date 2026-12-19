@@ -15,7 +15,7 @@ case "$KSU" in
         KSU_MODE="builtin"
         KSU_REF="${KSU_REF:-}"
         KSU_BRANCH="builtin-new"
-        KSU_REPO="${KSU_REPO:-https://github.com/SukiSU-Nova/SukiSU-Nova.git}"
+        KSU_REPO="${KSU_REPO:-https://git.nya.shirkneko.top:20003/shirkneko/SukiSU.git}"
         KSU_DIRNAME="SukiSU-Nova"
         KSU_LABEL="SUKISU"
         ;;
@@ -220,28 +220,28 @@ resolve_source() {
 # SukiSU-Nova kernel/manager version synchronization
 # ---------------------------------------------------------
 
-
 patch_sukisu_version() {
-    local makefile="$KSU_SRC/kernel/Makefile"
+    local kbuild="$KSU_SRC/kernel/Kbuild"
 
-    log "Validating SukiSU-Nova version configuration"
+    log "Validating SukiSU-Nova upstream version configuration"
 
-    [ -f "$makefile" ] || \
-        die "SukiSU-Nova Makefile not found: $makefile"
+    [ -f "$kbuild" ] || \
+        die "SukiSU-Nova kernel/Kbuild not found: $kbuild"
 
-    grep -Eq '^VERSION_BASE[[:space:]]*:?=[[:space:]]*30000$' "$makefile" || \
-        die "Unexpected SukiSU VERSION_BASE in $makefile"
+    grep -Eq '^[[:space:]]*VERSION_BASE[[:space:]]*:?=[[:space:]]*[0-9]+$' "$kbuild" || \
+        die "SukiSU VERSION_BASE not found in $kbuild"
 
-    grep -Eq '^VERSION_OFFSET[[:space:]]*:?=[[:space:]]*4001$' "$makefile" || \
-        die "Unexpected SukiSU VERSION_OFFSET in $makefile"
+    grep -Eq '^[[:space:]]*VERSION_OFFSET[[:space:]]*:?=[[:space:]]*[0-9]+$' "$kbuild" || \
+        die "SukiSU VERSION_OFFSET not found in $kbuild"
 
-    grep -Eq '^[[:space:]]*KSU_VERSION[[:space:]]*:=' "$makefile" || \
-        die "SukiSU KSU_VERSION calculation not found"
+    grep -Eq '^[[:space:]]*REPO_BRANCH[[:space:]]*:?=[[:space:]]*[A-Za-z0-9._/-]+$' "$kbuild" || \
+        die "SukiSU REPO_BRANCH not found in $kbuild"
 
-    log "SukiSU-Nova kernel Makefile verified"
-    log "Version calculation: BASE=30000 OFFSET=4001"
-    log "Manager version will be resolved separately"
-    log "Kernel compilation will receive the exact resolved KSU_VERSION"
+    grep -Eq 'KSU_VERSION[[:space:]]*:?[[:space:]]*=.*VERSION_BASE.*LOCAL_COUNT.*VERSION_OFFSET' "$kbuild" || \
+        die "Unrecognized SukiSU upstream version formula in $kbuild"
+
+    log "Upstream Kbuild version formula verified"
+    log "Manager-compatible KSU_VERSION will be resolved automatically"
 }
 
 # ---------------------------------------------------------
