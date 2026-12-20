@@ -40,12 +40,6 @@ on:
         default: workflow
         required: true
 
-      release_tag:
-        description: "Optional tag: 1.0.2 or v1.0.2. Blank = automatically increment the latest stable version."
-        type: string
-        default: ""
-        required: false
-
       stock_boot_url:
         description: "Direct URL to STOCK boot.img or boot.img.lz4"
         default: ""
