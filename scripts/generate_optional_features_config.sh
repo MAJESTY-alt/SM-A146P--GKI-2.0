@@ -12,6 +12,7 @@ STORAGE_PROFILE="${STORAGE_PROFILE:-default}"
 NETWORK_PROFILE="${NETWORK_PROFILE:-default}"
 DEBUGGING_PROFILE="${DEBUGGING_PROFILE:-default}"
 FEATURE_SUSFS="${FEATURE_SUSFS:-true}"
+FEATURE_DROIDSPACES="${FEATURE_DROIDSPACES:-false}"
 FEATURE_ZRAM_WRITEBACK="${FEATURE_ZRAM_WRITEBACK:-true}"
 FEATURE_IPV6_NAT_IPSET="${FEATURE_IPV6_NAT_IPSET:-false}"
 FEATURE_TTL="${FEATURE_TTL:-false}"
@@ -64,6 +65,7 @@ check_choice STORAGE_PROFILE "$STORAGE_PROFILE" default expanded
 check_choice NETWORK_PROFILE "$NETWORK_PROFILE" default expanded
 check_choice DEBUGGING_PROFILE "$DEBUGGING_PROFILE" default expanded
 check_boolean FEATURE_SUSFS "$FEATURE_SUSFS"
+check_boolean FEATURE_DROIDSPACES "$FEATURE_DROIDSPACES"
 check_boolean FEATURE_ZRAM_WRITEBACK "$FEATURE_ZRAM_WRITEBACK"
 check_boolean FEATURE_IPV6_NAT_IPSET "$FEATURE_IPV6_NAT_IPSET"
 check_boolean FEATURE_TTL "$FEATURE_TTL"
@@ -143,6 +145,24 @@ if [[ "$FEATURE_TTL" == "true" ]]; then
 else
     set_symbol IP_NF_TARGET_TTL n
     set_symbol NETFILTER_XT_TARGET_HL n
+fi
+
+if [[ "$FEATURE_DROIDSPACES" == "true" ]]; then
+    set_symbol SYSVIPC y
+    set_symbol POSIX_MQUEUE y
+    set_symbol IPC_NS y
+    set_symbol PID_NS y
+    set_symbol USER_NS y
+    set_symbol DEVTMPFS y
+    set_symbol NETFILTER_XT_MATCH_ADDRTYPE y
+    set_symbol NETFILTER_XT_TARGET_LOG y
+    set_symbol IP_NF_TARGET_REJECT y
+    set_symbol IP6_NF_TARGET_REJECT y
+    set_symbol NETFILTER_XT_MATCH_RECENT y
+    set_symbol IP_SET y
+    set_symbol IP_SET_HASH_IP y
+    set_symbol IP_SET_HASH_NET y
+    set_symbol NETFILTER_XT_SET y
 fi
 
 if [[ "$FEATURE_SUSFS" == "false" && "$KSU" != "kazesu" && "$KSU" != "none" ]]; then
