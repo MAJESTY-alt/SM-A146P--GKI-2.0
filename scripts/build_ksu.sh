@@ -495,16 +495,12 @@ fi
 if [ "${DROIDSPACES_ENABLED:-false}" = "true" ]; then
     log "Applying Droidspaces compatibility patch"
 
-    DROIDSPACES_PATCH="$OUT_DIR/droidspaces-fix-sysvipc-kabi.patch"
-    mkdir -p "$OUT_DIR"
-    curl -fL --retry 3 \
-        "https://raw.githubusercontent.com/WildKernels/kernel_patches/main/common/droidspaces/fix_sysvipc_kabi_6_7_8.patch" \
-        -o "$DROIDSPACES_PATCH"
+    DROIDSPACES_PATCH="$ROOT/scripts/patches/droidspaces-fix-sysvipc-kabi.patch"
 
-    git -C "$KERNEL_DIR" apply --check "$DROIDSPACES_PATCH" ||
+    git -C "$ROOT" apply --ignore-space-change --check --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
         die "Droidspaces SYSVIPC ABI patch does not apply cleanly to kernel-6.6"
 
-    git -C "$KERNEL_DIR" apply "$DROIDSPACES_PATCH" ||
+    git -C "$ROOT" apply --ignore-space-change --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
         die "Could not apply Droidspaces SYSVIPC ABI patch"
 
     grep -q 'ANDROID_KABI_USE(6, struct sysv_sem sysvsem)' \
@@ -521,16 +517,17 @@ fi
 if [ "${NOMOUNT_ENABLED:-false}" = "true" ]; then
     log "Applying NoMount kernel integration"
 
+    NOMOUNT_REF="${NOMOUNT_REF:-v2.3.1}"
     NOMOUNT_SETUP="$OUT_DIR/nomount-setup.sh"
     mkdir -p "$OUT_DIR"
     curl -fL --retry 3 \
-        "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh" \
+        "https://raw.githubusercontent.com/maxsteeel/nomount/v2.3.1/kernel/setup.sh" \
         -o "$NOMOUNT_SETUP"
 
     chmod +x "$NOMOUNT_SETUP"
     (
         cd "$KERNEL_DIR"
-        bash "$NOMOUNT_SETUP"
+        bash "$NOMOUNT_SETUP" "$NOMOUNT_REF"
     )
 
     [ -f "$KERNEL_DIR/fs/nomount/Kconfig" ] ||
