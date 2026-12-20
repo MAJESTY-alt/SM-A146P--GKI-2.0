@@ -1,0 +1,23 @@
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index b275cd285182..f03e0d5e49c1 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -1074,4 +1074,4 @@ struct task_struct {
+ #ifdef CONFIG_SYSVIPC
+-	struct sysv_sem			sysvsem;
+-	struct sysv_shm			sysvshm;
++	// struct sysv_sem			sysvsem;
++	// struct sysv_shm			sysvshm;
+ #endif
+@@ -1511,6 +1511,10 @@ struct task_struct {
+        ANDROID_KABI_RESERVE(3);
+        ANDROID_KABI_RESERVE(4);
+        ANDROID_KABI_RESERVE(5);
++#ifdef CONFIG_SYSVIPC
++	ANDROID_KABI_USE(6, struct sysv_sem sysvsem);
++	_ANDROID_KABI_REPLACE(ANDROID_KABI_RESERVE(7); ANDROID_KABI_RESERVE(8), struct sysv_shm sysvshm);
++#else
+        ANDROID_KABI_RESERVE(6);
+        ANDROID_KABI_RESERVE(7);
+        ANDROID_KABI_RESERVE(8);
++#endif
