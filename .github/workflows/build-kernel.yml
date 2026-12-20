@@ -29,12 +29,6 @@ on:
         default: true
         required: true
 
-      nomount_ref:
-        description: "NoMount tag or commit to build"
-        type: string
-        default: v2.3.1
-        required: true
-
       lto_mode:
         description: "Clang LTO mode; full LTO is experimental, default preserves the source config"
         type: choice
@@ -113,6 +107,12 @@ on:
         default: workflow
         required: true
 
+      release_tag:
+        description: "Custom release tag, e.g. 1.0.2 or 1.0.2-beta.1 (required for prereleases)"
+        type: string
+        default: ""
+        required: false
+      
       stock_boot_url:
         description: "Direct URL to STOCK boot.img or boot.img.lz4"
         default: ""
@@ -288,17 +288,16 @@ jobs:
           EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
           OPTIONAL_CONFIG: out/optional-features.config
           LTO_MODE: ${{ inputs.lto_mode }}
-          MEMORY_PROFILE: ${{ inputs.memory_profile }}
-          STORAGE_PROFILE: ${{ inputs.storage_profile }}
-          NETWORK_PROFILE: ${{ inputs.network_profile }}
-          DEBUGGING_PROFILE: ${{ inputs.debugging_profile }}
+          MEMORY_PROFILE: ${{ inputs.memory_profile && 'expanded' || 'default' }}
+          STORAGE_PROFILE: ${{ inputs.storage_profile && 'expanded' || 'default' }}
+          NETWORK_PROFILE: ${{ inputs.network_profile && 'expanded' || 'default' }}
+          DEBUGGING_PROFILE: ${{ inputs.debugging_profile && 'expanded' || 'default' }}
           FEATURE_SUSFS: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
           DROIDSPACES_ENABLED: ${{ inputs.droidspaces && 'true' || 'false' }}
           FEATURE_DROIDSPACES: ${{ inputs.droidspaces && 'true' || 'false' }}
           NOMOUNT_ENABLED: ${{ inputs.nomount && 'true' || 'false' }}
           FEATURE_NOMOUNT: ${{ inputs.nomount && 'true' || 'false' }}
           FEATURE_ZRAM_WRITEBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.zram_writeback }}
-          NOMOUNT_REF: ${{ inputs.nomount_ref || 'v2.3.1' }}
           FEATURE_IPV6_NAT_IPSET: ${{ inputs.ipv6_nat_ipset && 'true' || 'false' }}
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
