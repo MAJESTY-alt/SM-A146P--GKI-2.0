@@ -11,11 +11,70 @@ on:
         default: finasu
         required: true
 
+      susfs:
+        description: "Enable SUSFS where the selected root manager supports it"
+        type: boolean
+        default: true
+        required: true
+
+      lto_mode:
+        description: "Clang LTO mode; full LTO is experimental, default preserves the source config"
+        type: choice
+        options: [default, none, thin, full]
+        default: default
+        required: true
+
       performance_profile:
         description: "Select kernel performance config"
         type: choice
         options: [balanced, performance, none]
         default: balanced
+        required: true
+
+      memory_profile:
+        description: "Memory profile: expanded enables KSM, swap and memory compaction"
+        type: choice
+        options: [default, expanded]
+        default: default
+        required: true
+
+      storage_profile:
+        description: "Storage profile: expanded enables MQ schedulers and NTFS3"
+        type: choice
+        options: [default, expanded]
+        default: default
+        required: true
+
+      network_profile:
+        description: "Network profile: expanded enables BBR, CUBIC and Westwood (BBRv1 only)"
+        type: choice
+        options: [default, expanded]
+        default: default
+        required: true
+
+      debugging_profile:
+        description: "Debugging profile: expanded enables ftrace, function tracing and probe events"
+        type: choice
+        options: [default, expanded]
+        default: default
+        required: true
+
+      zram_writeback:
+        description: "Enable ZRAM writeback (builds ZRAM in so its boolean dependency is satisfied)"
+        type: boolean
+        default: true
+        required: true
+
+      ipv6_nat_ipset:
+        description: "Enable IPv6 netfilter NAT and IP-SET support"
+        type: boolean
+        default: false
+        required: true
+
+      ttl_support:
+        description: "Enable IPv4 TTL and IPv6 hop-limit netfilter targets"
+        type: boolean
+        default: false
         required: true
 
       config_only:
@@ -108,6 +167,7 @@ jobs:
           rm clang.tgz
 
       - name: Download and inspect SUSFS patch
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
         shell: bash
         run: |
           set -euo pipefail
@@ -161,7 +221,7 @@ jobs:
           ' "$PATCH"
 
       - name: Inspect SUSFS patch
-        if: ${{ !inputs.config_only }}
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.susfs) && !inputs.config_only }}
         shell: bash
         run: |
           set -euo pipefail
@@ -174,6 +234,27 @@ jobs:
         run: |
           bash -n scripts/build_ksu.sh
           bash -n scripts/resolve_manager_version.sh
+          bash -n scripts/generate_optional_features_config.sh
+          bash -n scripts/verify_optional_features_config.sh
+          bash -n scripts/tests/test_optional_features.sh
+          bash scripts/tests/test_optional_features.sh
+
+      - name: Validate and generate optional feature configuration
+        shell: bash
+        env:
+          KSU: ${{ matrix.ksu }}
+          LTO_MODE: ${{ inputs.lto_mode }}
+          MEMORY_PROFILE: ${{ inputs.memory_profile }}
+          STORAGE_PROFILE: ${{ inputs.storage_profile }}
+          NETWORK_PROFILE: ${{ inputs.network_profile }}
+          DEBUGGING_PROFILE: ${{ inputs.debugging_profile }}
+          FEATURE_SUSFS: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
+          FEATURE_ZRAM_WRITEBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.zram_writeback }}
+          FEATURE_IPV6_NAT_IPSET: ${{ inputs.ipv6_nat_ipset && 'true' || 'false' }}
+          FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          bash scripts/generate_optional_features_config.sh out/optional-features.config
       
       - name: Build kernel
         env:
@@ -182,11 +263,21 @@ jobs:
           KAZESU_REF: ${{ inputs.kazesu_ref }}
           BAKASU_REF: ${{ inputs.bakasu_ref }}
           KERNEL_VERSION: "6.6.127"
-          SKIP_SUSFS: "0"
+          SKIP_SUSFS: ${{ github.event_name == 'workflow_dispatch' && !inputs.susfs && '1' || '0' }}
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
           EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
+          OPTIONAL_CONFIG: out/optional-features.config
+          LTO_MODE: ${{ inputs.lto_mode }}
+          MEMORY_PROFILE: ${{ inputs.memory_profile }}
+          STORAGE_PROFILE: ${{ inputs.storage_profile }}
+          NETWORK_PROFILE: ${{ inputs.network_profile }}
+          DEBUGGING_PROFILE: ${{ inputs.debugging_profile }}
+          FEATURE_SUSFS: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
+          FEATURE_ZRAM_WRITEBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.zram_writeback }}
+          FEATURE_IPV6_NAT_IPSET: ${{ inputs.ipv6_nat_ipset && 'true' || 'false' }}
+          FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
           set -euo pipefail
 
