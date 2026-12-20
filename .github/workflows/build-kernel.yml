@@ -30,10 +30,9 @@ on:
         required: true
 
       lto_mode:
-        description: "Clang LTO mode; full LTO is experimental, default preserves the source config"
-        type: choice
-        options: [default, none, thin, full]
-        default: default
+        description: "Enable ThinLTO"
+        type: boolean
+        default: true
         required: true
 
       performance_profile:
@@ -287,7 +286,7 @@ jobs:
           LOCALVERSION_SUFFIX: ${{ inputs.localversion_suffix }}
           EXTRA_CONFIG: ${{ inputs.performance_profile == 'performance' && 'scripts/configs/performance.config' || '' }}
           OPTIONAL_CONFIG: out/optional-features.config
-          LTO_MODE: ${{ inputs.lto_mode }}
+          LTO_MODE: ${{ inputs.lto_mode && 'thin' || 'default' }}
           MEMORY_PROFILE: ${{ inputs.memory_profile && 'expanded' || 'default' }}
           STORAGE_PROFILE: ${{ inputs.storage_profile && 'expanded' || 'default' }}
           NETWORK_PROFILE: ${{ inputs.network_profile && 'expanded' || 'default' }}
