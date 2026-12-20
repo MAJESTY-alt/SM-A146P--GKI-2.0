@@ -482,6 +482,40 @@ if [ "$SUSFS_ENABLED" = 1 ]; then
         "$KERNEL_DIR" "$KSU_SRC" "$KSU"
 fi
 
+
+# ---------------------------------------------------------
+# NoMount preparation
+# ---------------------------------------------------------
+
+NOMOUNT_REF="${NOMOUNT_REF:-v2.3.1}"
+NOMOUNT_DIR="$KERNEL_DIR/NoMount"
+
+if [ -e "$NOMOUNT_DIR" ] && [ ! -d "$NOMOUNT_DIR/.git" ]; then
+    rm -rf "$NOMOUNT_DIR"
+fi
+
+if [ ! -d "$NOMOUNT_DIR/.git" ]; then
+    log "Cloning NoMount source: $NOMOUNT_REF"
+    git clone --quiet --branch "$NOMOUNT_REF" --depth 1 \
+        https://github.com/maxsteeel/nomount.git "$NOMOUNT_DIR"
+fi
+
+log "Preparing NoMount $NOMOUNT_REF"
+
+(
+    cd "$KERNEL_DIR"
+    bash "$NOMOUNT_DIR/kernel/setup.sh" "$NOMOUNT_REF"
+)
+
+[ -L "$KERNEL_DIR/fs/nomount" ] || \
+    die "NoMount kernel integration failed: fs/nomount missing"
+
+[ -f "$KERNEL_DIR/fs/nomount/nomount.c" ] || \
+    die "NoMount source file missing"
+
+log "NoMount kernel integration ready"
+
+
 # ---------------------------------------------------------
 # Build arguments
 # ---------------------------------------------------------
@@ -562,6 +596,7 @@ case "$KSU" in
 esac
 
 FRAGMENTS+=("$ROOT/scripts/configs/mountify.config")
+FRAGMENTS+=("$ROOT/scripts/configs/nomount.config")
 
 if [ "$SUSFS_ENABLED" = 1 ]; then
     FRAGMENTS+=("$ROOT/scripts/configs/susfs.config")
