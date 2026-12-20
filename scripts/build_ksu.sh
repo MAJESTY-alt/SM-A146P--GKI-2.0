@@ -66,6 +66,7 @@ JOBS="${JOBS:-$(nproc)}"
 OUT_DIR="${OUT_DIR:-$ROOT/out}"
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-}"
 EXTRA_CONFIG="${EXTRA_CONFIG:-}"
+OPTIONAL_CONFIG="${OPTIONAL_CONFIG:-}"
 KERNEL_VERSION="${KERNEL_VERSION:-6.6.127}"
 
 BUILD_OBJ="$OUT_DIR/obj"
@@ -79,6 +80,11 @@ die() {
     printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2
     exit 1
 }
+
+if [ -z "$OPTIONAL_CONFIG" ]; then
+    OPTIONAL_CONFIG="$OUT_DIR/optional-features.config"
+    bash "$ROOT/scripts/generate_optional_features_config.sh" "$OPTIONAL_CONFIG"
+fi
 
 # ---------------------------------------------------------
 # Validate source directories
@@ -568,6 +574,7 @@ if [ "$SUSFS_ENABLED" = 1 ]; then
 fi
 
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
+[ -n "$OPTIONAL_CONFIG" ] && FRAGMENTS+=("$OPTIONAL_CONFIG")
 
 for fragment in "${FRAGMENTS[@]}"; do
     [ -f "$fragment" ] || die "Config fragment not found: $fragment"
@@ -595,6 +602,9 @@ log "Validating kernel configuration"
 
 bash "$ROOT/scripts/check_kernel_config.sh" \
     "$BUILD_OBJ/.config" "$KSU" "$SUSFS_ENABLED"
+
+bash "$ROOT/scripts/verify_optional_features_config.sh" \
+    "$BUILD_OBJ/.config"
 
 check_cfg() {
     local got
