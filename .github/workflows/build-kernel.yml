@@ -50,31 +50,27 @@ on:
         required: true
 
       memory_profile:
-        description: "Memory profile: expanded enables KSM, swap and memory compaction"
-        type: choice
-        options: [default, expanded]
-        default: default
+        description: "Enable expanded memory options: KSM, swap and memory compaction"
+        type: boolean
+        default: false
         required: true
 
       storage_profile:
-        description: "Storage profile: expanded enables MQ schedulers and NTFS3"
-        type: choice
-        options: [default, expanded]
-        default: default
+        description: "Enable expanded storage options: MQ schedulers and NTFS3"
+        type: boolean
+        default: false
         required: true
 
       network_profile:
-        description: "Network profile: expanded enables BBR, CUBIC and Westwood (BBRv1 only)"
-        type: choice
-        options: [default, expanded]
-        default: default
+        description: "Enable expanded network options: BBR, CUBIC and Westwood (BBRv1 only)"
+        type: boolean
+        default: false
         required: true
 
       debugging_profile:
-        description: "Debugging profile: expanded enables ftrace, function tracing and probe events"
-        type: choice
-        options: [default, expanded]
-        default: default
+        description: "Enable expanded debugging options: ftrace, function tracing and probe events"
+        type: boolean
+        default: false
         required: true
 
       zram_writeback:
