@@ -489,6 +489,32 @@ if [ "$SUSFS_ENABLED" = 1 ]; then
 fi
 
 # ---------------------------------------------------------
+# Droidspaces integration
+# ---------------------------------------------------------
+
+if [ "${DROIDSPACES_ENABLED:-false}" = "true" ]; then
+    log "Applying Droidspaces compatibility patch"
+
+    DROIDSPACES_PATCH="$OUT_DIR/droidspaces-fix-sysvipc-kabi.patch"
+    mkdir -p "$OUT_DIR"
+    curl -fL --retry 3 \
+        "https://raw.githubusercontent.com/WildKernels/kernel_patches/main/common/droidspaces/fix_sysvipc_kabi_6_7_8.patch" \
+        -o "$DROIDSPACES_PATCH"
+
+    git -C "$KERNEL_DIR" apply --check "$DROIDSPACES_PATCH" ||
+        die "Droidspaces SYSVIPC ABI patch does not apply cleanly to kernel-6.6"
+
+    git -C "$KERNEL_DIR" apply "$DROIDSPACES_PATCH" ||
+        die "Could not apply Droidspaces SYSVIPC ABI patch"
+
+    grep -q 'ANDROID_KABI_USE(6, struct sysv_sem sysvsem)' \
+        "$KERNEL_DIR/include/linux/sched.h" ||
+        die "Droidspaces SYSVIPC ABI patch verification failed"
+
+    log "Droidspaces SYSVIPC ABI patch applied"
+fi
+
+# ---------------------------------------------------------
 # Build arguments
 # ---------------------------------------------------------
 

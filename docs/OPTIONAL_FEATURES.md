@@ -15,6 +15,7 @@ fails if a selected supported feature does not survive in the final `.config`.
 | --- | --- | --- |
 | `ksu` (existing) | `finasu` | Selects one root manager. `ksun` maps to the existing KernelSU-Next build; `all` builds separate manager matrix entries. Root managers are not combined. |
 | `susfs` | `true` | Runs the existing SUSFS source integration and config fragment for compatible managers. Requires the manager-specific integration in `scripts/susfs/prepare_susfs.sh`; KazeSU does not support this integration and logs a warning while skipping it. BakaSU's checked-in integration requires SUSFS, so disabling SUSFS with BakaSU is rejected. |
+| `droidspaces` | `false` | Applies the Android 15 6.6-compatible `fix_sysvipc_kabi_6_7_8.patch` for SYSVIPC ABI padding, then enables SYSVIPC, POSIX message queues, IPC/PID/user namespaces, devtmpfs, relevant netfilter matches/targets, IP-SET and IP-SET hash sets. The patch is fetched from WildKernels' kernel patch repository and must apply cleanly before configuration continues. |
 | `lto_mode` | `default` | `default` leaves source defaults unchanged; `none` selects `CONFIG_LTO_NONE`; `thin` selects `CONFIG_LTO_CLANG_THIN`; `full` selects `CONFIG_LTO_CLANG_FULL`. Thin/full depend on Clang/LLD architecture support. Full LTO is marked experimental in this kernel's `arch/Kconfig`; a failed final config check reports the unmet dependency. |
 | `performance_profile` (existing) | `balanced` | `performance` applies `scripts/configs/performance.config` (schedutil/performance governors, PSI, utilization clamping and scheduler stats). `balanced` and `none` do not add that fragment. |
 | `memory_profile` | `default` | `expanded` enables `SWAP`, `KSM`, and `COMPACTION`; symbols are defined in the checked-in memory Kconfig. These options increase functionality/resources and are not disabled by the default profile. |
@@ -49,7 +50,7 @@ additions are grouped in profiles rather than thousands of raw Kconfig inputs.
 The following requested items are **not exposed as workflow inputs** because
 this branch contains no matching integration patch or verified Kconfig
 implementation: NoMount, BBG (not identifiable as a kernel feature in this
-source), Unicode fix patches, Droidspaces, NTsync, BBRv3, and generic
+source), Unicode fix patches, NTsync, BBRv3, and generic
 optimization patches. The kernel has ordinary Unicode filesystem support and
 BBR v1, but neither establishes the requested Unicode fix or BBRv3. KernelSU-Next
 is already selected by the existing mutually exclusive `ksu` root-manager

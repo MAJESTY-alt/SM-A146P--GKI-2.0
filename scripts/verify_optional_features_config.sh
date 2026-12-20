@@ -82,7 +82,9 @@ if [[ "${FEATURE_IPV6_NAT_IPSET:-false}" == "true" ]]; then
     check_config IP_SET y
 else
     check_config IP6_NF_NAT n
-    check_config IP_SET n
+    if [[ "${FEATURE_DROIDSPACES:-false}" != "true" ]]; then
+        check_config IP_SET n
+    fi
 fi
 
 if [[ "${FEATURE_TTL:-false}" == "true" ]]; then
@@ -91,6 +93,16 @@ if [[ "${FEATURE_TTL:-false}" == "true" ]]; then
 else
     check_config IP_NF_TARGET_TTL n
     check_config NETFILTER_XT_TARGET_HL n
+fi
+
+if [[ "${FEATURE_DROIDSPACES:-false}" == "true" ]]; then
+    for symbol in \
+        SYSVIPC POSIX_MQUEUE IPC_NS PID_NS USER_NS DEVTMPFS \
+        NETFILTER_XT_MATCH_ADDRTYPE NETFILTER_XT_TARGET_LOG \
+        IP_NF_TARGET_REJECT IP6_NF_TARGET_REJECT NETFILTER_XT_MATCH_RECENT \
+        IP_SET IP_SET_HASH_IP IP_SET_HASH_NET NETFILTER_XT_SET; do
+        check_config "$symbol" y
+    done
 fi
 
 if [[ "${FEATURE_SUSFS:-true}" == "false" ]]; then
