@@ -20,13 +20,13 @@ on:
       droidspaces:
         description: "Enable Droidspaces namespace, SYSVIPC and IP-set support"
         type: boolean
-        default: false
+        default: true
         required: true
 
       nomount:
         description: "Enable NoMount filesystem mount-detection integration"
         type: boolean
-        default: false
+        default: true
         required: true
 
       nomount_ref:
@@ -86,13 +86,13 @@ on:
       ipv6_nat_ipset:
         description: "Enable IPv6 netfilter NAT and IP-SET support"
         type: boolean
-        default: false
+        default: true
         required: true
 
       ttl_support:
         description: "Enable IPv4 TTL and IPv6 hop-limit netfilter targets"
         type: boolean
-        default: false
+        default: true
         required: true
 
       config_only:
