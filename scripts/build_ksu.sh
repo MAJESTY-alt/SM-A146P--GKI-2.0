@@ -66,7 +66,7 @@ JOBS="${JOBS:-$(nproc)}"
 OUT_DIR="${OUT_DIR:-$ROOT/out}"
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-}"
 EXTRA_CONFIG="${EXTRA_CONFIG:-}"
-KERNEL_VERSION="${KERNEL_VERSION:-6.6.127}"
+REQUESTED_KERNEL_SOURCE_VERSION="${KERNEL_SOURCE_VERSION:-6.6.89}"
 
 BUILD_OBJ="$OUT_DIR/obj"
 DIST="$OUT_DIR/dist"
@@ -87,21 +87,13 @@ die() {
 [ -d "$KERNEL_DIR" ] || die "Kernel source not found: $KERNEL_DIR"
 [ -d "$DM_DIR" ] || die "Device modules source not found: $DM_DIR"
 
-# Record the checked-out source identity BEFORE the intentional version metadata edit.
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD)"
+SOURCE_COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+SOURCE_REPOSITORY="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-MAJESTY-alt/SM-A146P--GKI-2.0}"
+SOURCE_REF="${GITHUB_REF:-$(git -C "$ROOT" symbolic-ref --quiet --short HEAD || git -C "$ROOT" rev-parse HEAD)}"
 KERNEL_DIRTY=""
 if [ -n "$(git -C "$KERNEL_DIR" status --porcelain --untracked-files=no)" ]; then
     KERNEL_DIRTY="-dirty"
-fi
-
-# ---------------------------------------------------------
-# Kernel version metadata override
-# ---------------------------------------------------------
-# This changes only VERSION/PATCHLEVEL/SUBLEVEL in the checked-out kernel
-# Makefile for this CI build. It does NOT fetch, replace, or patch kernel source.
-
-if [[ ! "$KERNEL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    die "Invalid KERNEL_VERSION '$KERNEL_VERSION' (expected format: 6.6.127)"
 fi
 
 KERNEL_MAKEFILE="$KERNEL_DIR/Makefile"
@@ -115,23 +107,25 @@ KERNEL_SOURCE_VERSION="$(awk '
         if (major == "" || minor == "" || patch == "") exit 1
         print major "." minor "." patch
     }
-' "$KERNEL_MAKEFILE")" || die "Could not read original kernel version metadata"
+' "$KERNEL_MAKEFILE")" || die "Could not read kernel source version from Makefile"
 
-for setting in VERSION PATCHLEVEL SUBLEVEL; do
-    count="$(grep -Ec "^${setting} = [0-9]+$" "$KERNEL_MAKEFILE" || true)"
-    [ "$count" = "1" ] || die "Expected exactly one '${setting} = number' entry in $KERNEL_MAKEFILE"
-done
+case "$REQUESTED_KERNEL_SOURCE_VERSION" in
+    6.6.89)
+        [ "$KERNEL_SOURCE_VERSION" = "$REQUESTED_KERNEL_SOURCE_VERSION" ] ||
+            die "Requested Linux $REQUESTED_KERNEL_SOURCE_VERSION, but checked-in kernel source is Linux $KERNEL_SOURCE_VERSION"
+        ;;
+    6.6.127)
+        die "Linux 6.6.127 is not available: no verified Samsung SM-A146P kernel source and matching kernel_device_modules-6.6 source have been identified"
+        ;;
+    *)
+        die "Unsupported KERNEL_SOURCE_VERSION '$REQUESTED_KERNEL_SOURCE_VERSION' (expected 6.6.89 or 6.6.127)"
+        ;;
+esac
 
-IFS='.' read -r KERNEL_MAJOR KERNEL_MINOR KERNEL_PATCH <<< "$KERNEL_VERSION"
-sed -i -E \
-    -e "s/^VERSION = [0-9]+$/VERSION = ${KERNEL_MAJOR}/" \
-    -e "s/^PATCHLEVEL = [0-9]+$/PATCHLEVEL = ${KERNEL_MINOR}/" \
-    -e "s/^SUBLEVEL = [0-9]+$/SUBLEVEL = ${KERNEL_PATCH}/" \
-    "$KERNEL_MAKEFILE"
-
-log "Kernel source metadata before override: $KERNEL_SOURCE_VERSION"
-log "Kernel version metadata for this build: $KERNEL_VERSION"
-log "Kernel source tree and Git commit are unchanged"
+log "Kernel source version: $KERNEL_SOURCE_VERSION"
+log "Kernel source repository: $SOURCE_REPOSITORY"
+log "Kernel source ref: $SOURCE_REF"
+log "Kernel source commit: $SOURCE_COMMIT"
 
 # ---------------------------------------------------------
 # Kernel branding
@@ -142,7 +136,7 @@ LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-MAJESTY}"
 
 KERNEL_LOCALVERSION="-android15-8-g${KERNEL_COMMIT}${KERNEL_DIRTY}-${LOCALVERSION_SUFFIX}"
 
-log "Kernel source commit: $KERNEL_COMMIT"
+log "Kernel build ID: $KERNEL_COMMIT"
 log "Kernel source status: ${KERNEL_DIRTY:-clean}"
 log "Kernel release suffix: $KERNEL_LOCALVERSION"
 
@@ -759,8 +753,13 @@ if [ "${GENERATE_MANIFEST:-1}" = "1" ]; then
         echo "Platform: MT6833"
         echo "Android target: 15"
         echo "Kernel target: 6.6"
-        echo "Kernel version metadata: $KERNEL_VERSION"
-        echo "Kernel source version before metadata override: $KERNEL_SOURCE_VERSION"
+        echo "Kernel source version: $KERNEL_SOURCE_VERSION"
+        echo "Kernel source repository: $SOURCE_REPOSITORY"
+        echo "Kernel source ref: $SOURCE_REF"
+        echo "Kernel source commit: $SOURCE_COMMIT"
+        echo "Device modules source repository: $SOURCE_REPOSITORY"
+        echo "Device modules source ref: $SOURCE_REF"
+        echo "Device modules source commit: $SOURCE_COMMIT"
         echo "Root flavor: $KSU"
         echo "Root version: $KSU_VERSION"
 

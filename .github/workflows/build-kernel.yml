@@ -4,6 +4,13 @@ name: Build kernel / KernelSU
 on:
   workflow_dispatch:
     inputs:
+      kernel_source_version:
+        description: "Select the Samsung kernel source version (6.6.127 is unavailable until verified)"
+        type: choice
+        options: [6.6.89, 6.6.127]
+        default: 6.6.89
+        required: true
+
       ksu:
         description: "Select root flavor"
         type: choice
@@ -84,6 +91,32 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
+
+      - name: Validate kernel source selection
+        env:
+          KERNEL_SOURCE_VERSION: ${{ inputs.kernel_source_version || '6.6.89' }}
+        run: |
+          set -euo pipefail
+
+          if [ "$KERNEL_SOURCE_VERSION" = "6.6.127" ]; then
+            echo "::error::Linux 6.6.127 is not available: no verified Samsung SM-A146P kernel source and matching kernel_device_modules-6.6 source have been identified."
+            exit 1
+          fi
+
+          ACTUAL_KERNEL_VERSION="$(awk '
+            /^VERSION = / { major = $3 }
+            /^PATCHLEVEL = / { minor = $3 }
+            /^SUBLEVEL = / { patch = $3 }
+            END {
+              if (major == "" || minor == "" || patch == "") exit 1
+              print major "." minor "." patch
+            }
+          ' kernel-6.6/Makefile)"
+
+          if [ "$ACTUAL_KERNEL_VERSION" != "$KERNEL_SOURCE_VERSION" ]; then
+            echo "::error::Selected Linux $KERNEL_SOURCE_VERSION, but the checked-in kernel source is Linux $ACTUAL_KERNEL_VERSION."
+            exit 1
+          fi
 
       - name: Install dependencies
         run: |
@@ -181,7 +214,7 @@ jobs:
           FINASU_REF: ${{ inputs.finasu_ref }}
           KAZESU_REF: ${{ inputs.kazesu_ref }}
           BAKASU_REF: ${{ inputs.bakasu_ref }}
-          KERNEL_VERSION: "6.6.127"
+          KERNEL_SOURCE_VERSION: ${{ inputs.kernel_source_version || '6.6.89' }}
           SKIP_SUSFS: "0"
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}

@@ -14,10 +14,10 @@
   <strong>SM-A146P</strong>
   <br>
   <p align="center">
-  <strong>KERNEL 6.6-89</strong>
+    <strong>KERNEL 6.6.89 (verified source)</strong>
   <br>          
    <p align="center">
-  <strong>KERNEL 6.6-127</strong>
+    <strong>KERNEL 6.6.127 (pending verified Samsung source)</strong>
   <br>     
           
 </p>
@@ -51,7 +51,7 @@ Chipset| MediaTek Dimensity 700
 
 Platform| MT6833
 
-Kernel Version| Linux 6.6.89/6.6.6.127 
+Kernel Version| Linux 6.6.89 (default); 6.6.127 awaits a verified Samsung-compatible source and matching device modules.
 
 Android Target| Android 15
 
