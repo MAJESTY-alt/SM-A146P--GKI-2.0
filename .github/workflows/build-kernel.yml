@@ -46,26 +46,6 @@ on:
         default: ""
         required: false
 
-      ksu_ref:
-        description: "Tag or commit for SukiSU / KernelSU Next"
-        default: ""
-
-      finasu_ref:
-        description: "Optional FinaSU tag or commit (empty = latest stable release)"
-        default: ""
-
-      kazesu_ref:
-        description: "Optional KazeSU branch, tag or commit (empty = main)"
-        default: ""
-      
-      bakasu_ref:
-        description: "Optional BakaSU branch, tag or commit (empty = main)"
-        default: ""      
-      
-      localversion_suffix:
-        description: "Optional suffix for uname -r"
-        default: ""
-
       stock_boot_url:
         description: "Direct URL to STOCK boot.img or boot.img.lz4"
         default: ""
