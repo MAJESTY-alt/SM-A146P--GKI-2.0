@@ -23,6 +23,12 @@ on:
         default: false
         required: true
 
+      nomount:
+        description: "Enable NoMount filesystem mount-detection integration"
+        type: boolean
+        default: false
+        required: true
+
       lto_mode:
         description: "Clang LTO mode; full LTO is experimental, default preserves the source config"
         type: choice
@@ -256,6 +262,7 @@ jobs:
           DEBUGGING_PROFILE: ${{ inputs.debugging_profile }}
           FEATURE_SUSFS: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
           FEATURE_DROIDSPACES: ${{ github.event_name != 'workflow_dispatch' || inputs.droidspaces }}
+          FEATURE_NOMOUNT: ${{ github.event_name != 'workflow_dispatch' || inputs.nomount }}
           FEATURE_ZRAM_WRITEBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.zram_writeback }}
           FEATURE_IPV6_NAT_IPSET: ${{ inputs.ipv6_nat_ipset && 'true' || 'false' }}
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
@@ -284,6 +291,8 @@ jobs:
           FEATURE_SUSFS: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
           DROIDSPACES_ENABLED: ${{ github.event_name != 'workflow_dispatch' || inputs.droidspaces }}
           FEATURE_DROIDSPACES: ${{ github.event_name != 'workflow_dispatch' || inputs.droidspaces }}
+          NOMOUNT_ENABLED: ${{ github.event_name != 'workflow_dispatch' || inputs.nomount }}
+          FEATURE_NOMOUNT: ${{ github.event_name != 'workflow_dispatch' || inputs.nomount }}
           FEATURE_ZRAM_WRITEBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.zram_writeback }}
           FEATURE_IPV6_NAT_IPSET: ${{ inputs.ipv6_nat_ipset && 'true' || 'false' }}
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}

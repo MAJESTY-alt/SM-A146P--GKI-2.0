@@ -105,6 +105,12 @@ if [[ "${FEATURE_DROIDSPACES:-false}" == "true" ]]; then
     done
 fi
 
+if [[ "${FEATURE_NOMOUNT:-false}" == "true" ]]; then
+    check_config NOMOUNT y
+else
+    check_config_disabled NOMOUNT
+fi
+
 if [[ "${FEATURE_SUSFS:-true}" == "false" ]]; then
     case "${KSU:-next}" in
         next|finasu|sukisu)
