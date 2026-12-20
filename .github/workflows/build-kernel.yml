@@ -259,10 +259,10 @@ jobs:
         env:
           KSU: ${{ matrix.ksu }}
           LTO_MODE: ${{ inputs.lto_mode && 'thin' || 'default' }}
-          MEMORY_PROFILE: ${{ inputs.memory_profile }}
-          STORAGE_PROFILE: ${{ inputs.storage_profile }}
-          NETWORK_PROFILE: ${{ inputs.network_profile }}
-          DEBUGGING_PROFILE: ${{ inputs.debugging_profile }}
+          MEMORY_PROFILE: ${{ inputs.memory_profile && 'expanded' || 'default' }}
+          STORAGE_PROFILE: ${{ inputs.storage_profile && 'expanded' || 'default' }}
+          NETWORK_PROFILE: ${{ inputs.network_profile && 'expanded' || 'default' }}
+          DEBUGGING_PROFILE: ${{ inputs.debugging_profile && 'expanded' || 'default' }}
           FEATURE_SUSFS: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
           FEATURE_DROIDSPACES: ${{ inputs.droidspaces && 'true' || 'false' }}
           FEATURE_NOMOUNT: ${{ inputs.nomount && 'true' || 'false' }}
