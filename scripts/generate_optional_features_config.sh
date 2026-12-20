@@ -13,6 +13,7 @@ NETWORK_PROFILE="${NETWORK_PROFILE:-default}"
 DEBUGGING_PROFILE="${DEBUGGING_PROFILE:-default}"
 FEATURE_SUSFS="${FEATURE_SUSFS:-true}"
 FEATURE_DROIDSPACES="${FEATURE_DROIDSPACES:-false}"
+FEATURE_NOMOUNT="${FEATURE_NOMOUNT:-false}"
 FEATURE_ZRAM_WRITEBACK="${FEATURE_ZRAM_WRITEBACK:-true}"
 FEATURE_IPV6_NAT_IPSET="${FEATURE_IPV6_NAT_IPSET:-false}"
 FEATURE_TTL="${FEATURE_TTL:-false}"
@@ -66,6 +67,7 @@ check_choice NETWORK_PROFILE "$NETWORK_PROFILE" default expanded
 check_choice DEBUGGING_PROFILE "$DEBUGGING_PROFILE" default expanded
 check_boolean FEATURE_SUSFS "$FEATURE_SUSFS"
 check_boolean FEATURE_DROIDSPACES "$FEATURE_DROIDSPACES"
+check_boolean FEATURE_NOMOUNT "$FEATURE_NOMOUNT"
 check_boolean FEATURE_ZRAM_WRITEBACK "$FEATURE_ZRAM_WRITEBACK"
 check_boolean FEATURE_IPV6_NAT_IPSET "$FEATURE_IPV6_NAT_IPSET"
 check_boolean FEATURE_TTL "$FEATURE_TTL"
@@ -163,6 +165,12 @@ if [[ "$FEATURE_DROIDSPACES" == "true" ]]; then
     set_symbol IP_SET_HASH_IP y
     set_symbol IP_SET_HASH_NET y
     set_symbol NETFILTER_XT_SET y
+fi
+
+if [[ "$FEATURE_NOMOUNT" == "true" ]]; then
+    printf 'CONFIG_NOMOUNT=y\n' >> "$OUTPUT"
+else
+    printf '# CONFIG_NOMOUNT is not set\n' >> "$OUTPUT"
 fi
 
 if [[ "$FEATURE_SUSFS" == "false" && "$KSU" != "kazesu" && "$KSU" != "none" ]]; then

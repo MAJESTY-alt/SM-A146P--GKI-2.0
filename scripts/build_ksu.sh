@@ -515,6 +515,37 @@ if [ "${DROIDSPACES_ENABLED:-false}" = "true" ]; then
 fi
 
 # ---------------------------------------------------------
+# NoMount integration
+# ---------------------------------------------------------
+
+if [ "${NOMOUNT_ENABLED:-false}" = "true" ]; then
+    log "Applying NoMount kernel integration"
+
+    NOMOUNT_SETUP="$OUT_DIR/nomount-setup.sh"
+    mkdir -p "$OUT_DIR"
+    curl -fL --retry 3 \
+        "https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh" \
+        -o "$NOMOUNT_SETUP"
+
+    chmod +x "$NOMOUNT_SETUP"
+    (
+        cd "$KERNEL_DIR"
+        bash "$NOMOUNT_SETUP"
+    )
+
+    [ -f "$KERNEL_DIR/fs/nomount/Kconfig" ] ||
+        die "NoMount setup did not create fs/nomount/Kconfig"
+    [ -f "$KERNEL_DIR/fs/nomount/Makefile" ] ||
+        die "NoMount setup did not create fs/nomount/Makefile"
+    [ -L "$KERNEL_DIR/fs/nomount" ] ||
+        die "NoMount setup did not create the fs/nomount symlink"
+    grep -q 'config NOMOUNT' "$KERNEL_DIR/fs/nomount/Kconfig" ||
+        die "NoMount CONFIG_NOMOUNT definition was not found"
+
+    log "NoMount integration source verified"
+fi
+
+# ---------------------------------------------------------
 # Build arguments
 # ---------------------------------------------------------
 
