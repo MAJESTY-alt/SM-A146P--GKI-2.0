@@ -497,10 +497,10 @@ if [ "${DROIDSPACES_ENABLED:-false}" = "true" ]; then
 
     DROIDSPACES_PATCH="$ROOT/scripts/patches/droidspaces-fix-sysvipc-kabi.patch"
 
-    git -C "$ROOT" apply --ignore-space-change --check --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
+    git -C "$ROOT" apply --unidiff-zero --check --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
         die "Droidspaces SYSVIPC ABI patch does not apply cleanly to kernel-6.6"
 
-    git -C "$ROOT" apply --ignore-space-change --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
+    git -C "$ROOT" apply --unidiff-zero --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
         die "Could not apply Droidspaces SYSVIPC ABI patch"
 
     grep -q 'ANDROID_KABI_USE(6, struct sysv_sem sysvsem)' \
