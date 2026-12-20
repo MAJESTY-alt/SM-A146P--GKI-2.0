@@ -258,7 +258,7 @@ jobs:
         shell: bash
         env:
           KSU: ${{ matrix.ksu }}
-          LTO_MODE: ${{ inputs.lto_mode }}
+          LTO_MODE: ${{ inputs.lto_mode && 'thin' || 'default' }}
           MEMORY_PROFILE: ${{ inputs.memory_profile }}
           STORAGE_PROFILE: ${{ inputs.storage_profile }}
           NETWORK_PROFILE: ${{ inputs.network_profile }}
