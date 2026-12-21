@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Galaxy A14 5G GKI 2.0 kernel builder
-# Root flavors: KernelSU-Next, FinaSU, SukiSU-Nova, KazeSU, none.
+# Root flavors: KernelSU-Next, FinaSU, SukiSU-Nova, KazeSU, BakaSU, none.
 
 set -euo pipefail
 
@@ -93,7 +93,7 @@ fi
 [ -d "$KERNEL_DIR" ] || die "Kernel source not found: $KERNEL_DIR"
 [ -d "$DM_DIR" ] || die "Device modules source not found: $DM_DIR"
 
-# Record the checked-out source identity BEFORE the intentional version metadata edit.
+# Record the checked-out source identity BEFORE any intentional source edit.
 KERNEL_COMMIT="$(git -C "$KERNEL_DIR" rev-parse --short=12 HEAD)"
 KERNEL_DIRTY=""
 if [ -n "$(git -C "$KERNEL_DIR" status --porcelain --untracked-files=no)" ]; then
@@ -105,10 +105,6 @@ fi
 # ---------------------------------------------------------
 # This changes only VERSION/PATCHLEVEL/SUBLEVEL in the checked-out kernel
 # Makefile for this CI build. It does NOT fetch, replace, or patch kernel source.
-
-if [[ ! "$KERNEL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    die "Invalid KERNEL_VERSION '$KERNEL_VERSION' (expected format: 6.6.127)"
-fi
 
 KERNEL_MAKEFILE="$KERNEL_DIR/Makefile"
 [ -f "$KERNEL_MAKEFILE" ] || die "Kernel Makefile not found: $KERNEL_MAKEFILE"
@@ -123,28 +119,35 @@ KERNEL_SOURCE_VERSION="$(awk '
     }
 ' "$KERNEL_MAKEFILE")" || die "Could not read original kernel version metadata"
 
-for setting in VERSION PATCHLEVEL SUBLEVEL; do
-    count="$(grep -Ec "^${setting} = [0-9]+$" "$KERNEL_MAKEFILE" || true)"
-    [ "$count" = "1" ] || die "Expected exactly one '${setting} = number' entry in $KERNEL_MAKEFILE"
-done
+if [ "${CONFIG_ONLY:-0}" != 1 ]; then
+    if [[ ! "$KERNEL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        die "Invalid KERNEL_VERSION '$KERNEL_VERSION' (expected format: 6.6.127)"
+    fi
 
-IFS='.' read -r KERNEL_MAJOR KERNEL_MINOR KERNEL_PATCH <<< "$KERNEL_VERSION"
-sed -i -E \
-    -e "s/^VERSION = [0-9]+$/VERSION = ${KERNEL_MAJOR}/" \
-    -e "s/^PATCHLEVEL = [0-9]+$/PATCHLEVEL = ${KERNEL_MINOR}/" \
-    -e "s/^SUBLEVEL = [0-9]+$/SUBLEVEL = ${KERNEL_PATCH}/" \
-    "$KERNEL_MAKEFILE"
+    for setting in VERSION PATCHLEVEL SUBLEVEL; do
+        count="$(grep -Ec "^${setting} = [0-9]+$" "$KERNEL_MAKEFILE" || true)"
+        [ "$count" = "1" ] || die "Expected exactly one '${setting} = number' entry in $KERNEL_MAKEFILE"
+    done
 
-log "Kernel source metadata before override: $KERNEL_SOURCE_VERSION"
-log "Kernel version metadata for this build: $KERNEL_VERSION"
-log "Kernel source tree and Git commit are unchanged"
+    IFS='.' read -r KERNEL_MAJOR KERNEL_MINOR KERNEL_PATCH <<< "$KERNEL_VERSION"
+    sed -i -E \
+        -e "s/^VERSION = [0-9]+$/VERSION = ${KERNEL_MAJOR}/" \
+        -e "s/^PATCHLEVEL = [0-9]+$/PATCHLEVEL = ${KERNEL_MINOR}/" \
+        -e "s/^SUBLEVEL = [0-9]+$/SUBLEVEL = ${KERNEL_PATCH}/" \
+        "$KERNEL_MAKEFILE"
+
+    log "Kernel source metadata before override: $KERNEL_SOURCE_VERSION"
+    log "Kernel version metadata for this build: $KERNEL_VERSION"
+    log "Kernel source tree and Git commit are unchanged"
+else
+    log "Configuration-only mode: kernel source version metadata will not be edited"
+fi
 
 # ---------------------------------------------------------
 # Kernel branding
 # ---------------------------------------------------------
 
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX#-}"
-LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-MAJESTY}"
 
 KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-dirty-MAJESTY"
 
@@ -459,6 +462,10 @@ case "$KSU" in
 
         setup_builtin
         ;;
+
+    none)
+        remove_builtin
+        ;;
     
     esac
 # ---------------------------------------------------------
@@ -479,6 +486,10 @@ if [ "${SKIP_SUSFS:-0}" != 1 ]; then
             SUSFS_ENABLED=1
             ;;
     esac
+fi
+
+if [ "$KSU" = "bakasu" ] && [ "$SUSFS_ENABLED" != 1 ]; then
+    die "BakaSU's checked-in integration requires SUSFS"
 fi
 
 if [ "$SUSFS_ENABLED" = 1 ]; then
@@ -555,6 +566,7 @@ MAKE_ARGS=(
     CROSS_COMPILE=aarch64-linux-gnu-
     KCFLAGS="-D__ANDROID_COMMON_KERNEL__"
     DEVICE_MODULES_REL_DIR="$DM_DIR"
+    KCONFIG_EXT_PREFIX="$(realpath --relative-to="$KERNEL_DIR" "$DM_DIR")/"
     LOCALVERSION="$KERNEL_LOCALVERSION"
     -j"$JOBS"
 )
@@ -629,6 +641,12 @@ fi
 
 [ -n "$EXTRA_CONFIG" ] && FRAGMENTS+=("$EXTRA_CONFIG")
 [ -n "$OPTIONAL_CONFIG" ] && FRAGMENTS+=("$OPTIONAL_CONFIG")
+FRAGMENTS+=("$ROOT/scripts/configs/samsung-security.config")
+
+SAMSUNG_ROOT_SECURITY_CONFIG="$BUILD_OBJ/samsung-root-security.config"
+bash "$ROOT/scripts/generate_samsung_security_config.sh" \
+    "$SAMSUNG_ROOT_SECURITY_CONFIG" "$KSU"
+FRAGMENTS+=("$SAMSUNG_ROOT_SECURITY_CONFIG")
 
 for fragment in "${FRAGMENTS[@]}"; do
     [ -f "$fragment" ] || die "Config fragment not found: $fragment"

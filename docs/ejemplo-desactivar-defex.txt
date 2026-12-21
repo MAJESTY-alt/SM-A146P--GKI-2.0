@@ -9,8 +9,15 @@ Un "fragmento" (overlay) es un archivo de texto con lineas:
 Se apila sobre el defconfig con scripts/kconfig/merge_config.sh.
 REGLA CLAVE: el ULTIMO fragmento de la lista gana.
 
-El unico cambio para root LKM con cualquier gestor es apagar DEFEX
-(no hay RKP/KDP/UH/FIVE/PROCA en este codigo fuente).
+La politica compartida mantiene SELinux y dm-verity, conserva los modulos
+WT de seguridad y aplica DEFEX segun el modo: apagado para los gestores root
+integrados y activo para `none`. No se desactivan opciones Samsung desconocidas.
+
+El arbol contiene Kconfig para DEFEX. Tambien hay archivos Kconfig de FIVE,
+PROCA, DSMS y Kumiho, pero no estan incluidos por el `security/Kconfig` activo;
+sus asignaciones de defconfig se pierden con `olddefconfig`. RKP, CFP, KDP y
+KNOX_NCM no tienen definiciones Kconfig en los arboles inspeccionados.
+Las guardas RKP/KDP de PROCA/GAF no constituyen opciones Kconfig.
 
 
 ---------------------------------------------------------------------------
@@ -76,7 +83,9 @@ grep SECURITY_DEFEX out/obj/.config
 # debe mostrar:  # CONFIG_SECURITY_DEFEX is not set
 
 ===========================================================================
-En este repo, scripts/configs/lkm-host.config hace justo esto (DEFEX off)
-y scripts/build_ksu.sh lo aplica con el mismo merge_config.sh. Este .txt es
-solo un ejemplo didactico; no lo usa la compilacion.
+En este repo, `scripts/configs/samsung-security.config` conserva las
+protecciones Android y los modulos WT. `scripts/generate_samsung_security_config.sh`
+genera el overlay root-aware, que se anade al final de todos los fragmentos
+antes de `olddefconfig`. `scripts/configs/lkm-host.config` no se aplica por
+el workflow actual. Este .txt es solo un ejemplo didactico.
 ===========================================================================

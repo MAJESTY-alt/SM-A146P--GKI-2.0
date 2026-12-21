@@ -246,6 +246,8 @@ jobs:
       - name: Validate build scripts
         run: |
           bash -n scripts/build_ksu.sh
+          bash -n scripts/check_kernel_config.sh
+          bash -n scripts/generate_samsung_security_config.sh
           bash -n scripts/resolve_manager_version.sh
           bash -n scripts/generate_optional_features_config.sh
           bash -n scripts/verify_optional_features_config.sh
@@ -334,6 +336,25 @@ jobs:
 
             echo "KREL=$(cat out/dist/kernel.release)" >> "$GITHUB_ENV"
           fi
+
+      - name: Validate final configuration-only output
+        if: ${{ inputs.config_only }}
+        shell: bash
+        env:
+          SUSFS_ENABLED: ${{ inputs.susfs && contains(fromJSON('["next","finasu","sukisu","bakasu"]'), matrix.ksu) && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          bash scripts/check_kernel_config.sh \
+            out/dist/kernel.config "$KSU" "$SUSFS_ENABLED"
+
+      - name: Upload configuration-only output
+        if: ${{ inputs.config_only }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: SM-A146P-${{ matrix.ksu }}-CONFIG
+          path: out/dist/kernel.config
+          if-no-files-found: error
+          compression-level: 0
 
       - name: Resolve root manager version and filename
         if: ${{ !inputs.config_only }}
