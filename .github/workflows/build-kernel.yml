@@ -12,19 +12,19 @@ on:
         required: true
 
       susfs:
-        description: "Enable SUSFS where the selected root manager supports it"
+        description: "Enable SUSFS"
         type: boolean
         default: true
         required: true
 
       droidspaces:
-        description: "Enable Droidspaces namespace, SYSVIPC and IP-set support"
+        description: "Enable Droidspaces"
         type: boolean
         default: true
         required: true
 
       nomount:
-        description: "Enable NoMount filesystem mount-detection integration"
+        description: "Enable NoMount"
         type: boolean
         default: true
         required: true      
@@ -48,31 +48,31 @@ on:
         required: true
 
       lto_mode:
-        description: "Enable ThinLTO"
+        description: "BETTER-OFF"
         type: boolean
         default: false
         required: true
 
       memory_profile:
-        description: "Enable expanded memory options"
+        description: "BETTER-OFF"
         type: boolean
         default: false
         required: true
 
       storage_profile:
-        description: "Enable expanded storage options"
+        description: "BETTER-OFF"
         type: boolean
         default: false
         required: true
 
       network_profile:
-        description: "Enable expanded network options"
+        description: "BETTER-OFF"
         type: boolean
         default: false
         required: true
 
       debugging_profile:
-        description: "Enable expanded debugging options"
+        description: "BETTER-OFF"
         type: boolean
         default: false
         required: true
