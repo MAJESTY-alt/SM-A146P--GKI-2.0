@@ -4,7 +4,8 @@ Audit target: branch `SUSFS-TEST-ALL`
 Repository: `MAJESTY-alt/SM-A146P--GKI-2.0`
 Audit method: static inspection of the repository's kernel configuration inputs,
 build entrypoints, Kconfig declarations, and checked-in configuration snapshots.
-No kernel configuration was generated and no kernel was compiled for this audit.
+A configuration-only `.config` was generated and validated for `none`; no kernel
+objects were compiled.
 
 ## Reading this inventory
 
@@ -26,7 +27,7 @@ reasoning about an output.
 
 | Path | Configuration input order | Build-time controls and notes |
 |---|---|---|
-| `.github/workflows/build-kernel.yml` → `scripts/build_ksu.sh` | `kernel-6.6/arch/arm64/configs/gki_defconfig` → `kernel/kernel_device_modules-6.6/arch/arm64/configs/mediatek-bazel_defconfig` → `kernel/kernel_device_modules-6.6/kernel/configs/mt6833_overlay.config` → `S96901AA1.config` → `S96901AA1_debug.config` → exactly one selected root fragment (except `none`) → `scripts/configs/mountify.config` → `scripts/configs/susfs.config` when SUSFS is enabled → optional `EXTRA_CONFIG`; then `make olddefconfig`. | `KSU` selects the manager (`next`, `finasu`, `sukisu`, `kazesu`, `bakasu`, or `none`). The workflow defaults to FinaSU and `balanced`; the script itself defaults to `next`. `SKIP_SUSFS=1` disables SUSFS. The workflow adds `performance.config` only when `performance_profile=performance`. |
+| `.github/workflows/build-kernel.yml` → `scripts/build_ksu.sh` | `kernel-6.6/arch/arm64/configs/gki_defconfig` → `kernel/kernel_device_modules-6.6/arch/arm64/configs/mediatek-bazel_defconfig` → `kernel/kernel_device_modules-6.6/kernel/configs/mt6833_overlay.config` → `S96901AA1.config` → `S96901AA1_debug.config` → exactly one selected root fragment (except `none`) → `mountify.config` → `susfs.config` when supported/enabled → optional performance/feature fragments → `scripts/configs/samsung-security.config` → generated root-aware DEFEX fragment; then `make olddefconfig`. | `KCONFIG_EXT_PREFIX` points Kconfig at the device-module tree. `KSU` selects `next`, `finasu`, `sukisu`, `kazesu`, `bakasu`, or `none`. Workflow `all` expands into separate manager matrix entries; `none` remains a separate selection. |
 | Top-level `build_kernel.sh` → device-modules `build.sh` | The generated build config uses GKI as the initial configuration, then merges `mediatek-bazel_defconfig` → `mt6833_overlay.config` → `S96901AA1.config` → `S96901AA1_debug.config` → `kernel/configs/sign.config`; `olddefconfig` resolves the result. The selected mode is `user`, so the generator does not append `eng.config` or `userdebug.config`. | The script sets `PROJECT=mgk_64_k66`, `MODE=user`, and the same three overlay names. It does not apply the root-manager, Mountify, SUSFS, or performance fragments from `scripts/configs/`. The MGK build config can additionally source `GKI_DEFCONFIG_FRAGMENT` if that environment variable is nonempty; the top-level script does not set it. |
 
 `scripts/build_ksu.sh` creates a fresh `out/obj/.config` by calling
@@ -223,10 +224,14 @@ declared settings are relevant to the device overlay and manager builds.
 | `CONFIG_MTK_MMINFRA` | `m` in base; repeated `n` in overlay | MediaTek MMinfra support. | `mediatek-bazel_defconfig` → `mt6833_overlay.config` | Explicitly disabled by later overlay | Hardcoded override |
 | `CONFIG_MTK_MML` | `m` in base; `n` in MT6833 overlay | MediaTek MML support. | `mediatek-bazel_defconfig` → `mt6833_overlay.config` | Explicitly disabled by later overlay | Hardcoded override |
 | `CONFIG_MTK_SCHED_FAST_LOAD_TRACKING` | `y` in base; `n` in MT6833 overlay | MediaTek scheduler fast load tracking. | `mediatek-bazel_defconfig` → `mt6833_overlay.config` | Explicitly disabled by later overlay | Hardcoded override |
-| `CONFIG_SECURITY_DEFEX` | `y` in base; `n` in manager fragments | Samsung DEFEX security module. | `mediatek-bazel_defconfig` → selected `scripts/configs/{ksu,sukisu,finasu,bakasu,kazesu}.config[s]` | Manager-dependent; `none` does not append an override | Build-controlled |
-| `CONFIG_SECURITY_DEFEX_USER` | `y` in base; `n` only declared by `lkm-host.config` | DEFEX user-facing option. | `mediatek-bazel_defconfig`; `scripts/configs/lkm-host.config` (not applied by current script) | Effective value not established for manager builds | Unselected fragment / Kconfig-dependent |
-| `CONFIG_SECURITY_DSMS` | `y` in base; `n` in `lkm-host.config` only | Samsung DSMS security setting. | `mediatek-bazel_defconfig`; `scripts/configs/lkm-host.config` (not applied) | Declared enabled in active base; no selected override | Hardcoded for active base |
-| `CONFIG_SECURITY_KUMIHO` | `y` | Samsung Kumiho security setting. | `kernel/kernel_device_modules-6.6/arch/arm64/configs/mediatek-bazel_defconfig` | Enabled declaration | Hardcoded |
+| `CONFIG_SECURITY_DEFEX` | `y` in base; root-aware final fragment selects `n` for root managers and `y` for `none` | Samsung DEFEX LSM; its Kconfig documents the module as anti-tampering/DEFEX support. | `mediatek-bazel_defconfig` → final generated Samsung security fragment | Final `.config` is checked after `olddefconfig` | Build-controlled |
+| `CONFIG_SECURITY_DEFEX_USER` | `y` in base; root-aware final fragment selects `n` for root managers and `y` for `none` | DEFEX user-build selector; depends on `SECURITY_DEFEX`. | Same | Final `.config` is checked after `olddefconfig` | Build-controlled |
+| `CONFIG_SECURITY_DSMS` | `y` in base | DSMS support; Kconfig help is generic. Its Kconfig file is not sourced by active `security/Kconfig`, so `olddefconfig` removes the assignment. | `mediatek-bazel_defconfig`; `security/samsung/dsms/Kconfig` is not wired into the active Kconfig | `undef` after `olddefconfig` | Existing Kconfig integration gap; not changed |
+| `CONFIG_SECURITY_KUMIHO` | `y` in base | Kumiho support; Kconfig help is generic. Its Kconfig file is not sourced by active `security/Kconfig`, so `olddefconfig` removes the assignment. | `mediatek-bazel_defconfig`; `security/samsung/kumiho/Kconfig` is not wired into the active Kconfig | `undef` after `olddefconfig` | Existing Kconfig integration gap; not changed |
+| `CONFIG_FIVE`, `CONFIG_PROCA` | `n` in the MTK base fragment | FIVE is file-based task integrity verification; PROCA is a process authenticator requiring FIVE. Their Kconfig files are not sourced by active `security/Kconfig`. | `mediatek-bazel_defconfig`; Samsung FIVE/PROCA Kconfig files | `undef` after `olddefconfig` | Not enabled or disabled by the new fragment |
+| `CONFIG_WT_SECURITY_MODULE` | `m` | WT security module, described by its Kconfig as a WT security module. | Device-module `drivers/wt_security/Kconfig`; MTK/device fragments | `m` in the generated `none` configuration | Preserved by `KCONFIG_EXT_PREFIX` and shared device fragment |
+| `CONFIG_WT_SECUREBOOT_FUSE` | `m` | WT secure-boot status interface; Kconfig describes `/proc/secboot_fuse_reg`. | Same | `m` in the generated `none` configuration | Preserved by `KCONFIG_EXT_PREFIX` and shared device fragment |
+| `RKP`, `CFP`, `KDP`, `KNOX_NCM` | No Kconfig definitions in the inspected trees | No option can be configured from this source. PROCA/GAF only contains compile-time guards for `RKP_NS_PROT` and `KDP_NS`; these also have no Kconfig definitions here. | `kernel-6.6` and device-module Kconfig/source | `undef` in the generated `none` configuration | Not added to any fragment |
 | `CONFIG_MTK_DISABLE_TEMP_PROTECT` | `n` | Disables the named MTK temperature-protection option. | `S96901AA1.config` and debug overlay | Disabled declaration | Hardcoded; repeated |
 
 ## Performance profiles
@@ -253,13 +258,13 @@ on the externally selected manager revision.
 
 | Manager selection | Fragment / declared values | SUSFS application | Important qualification |
 |---|---|---|---|
-| KernelSU-Next (`next`, script default) | `scripts/configs/ksu.config`: `KSU=y`, `KPROBES=y`, `KPROBE_EVENTS=y`, `EXT4_FS=y`; `KSU_DEBUG` unset; `SECURITY_DEFEX` unset. | Appends `susfs.config` unless `SKIP_SUSFS=1`; `KSU_SUSFS` and all listed SUSFS features are `y`. | Workflow's `ksun` choice maps to `next`; workflow itself defaults to `finasu`. |
-| FinaSU (`finasu`) | `finasu.config`: `KSU=y`, `KPROBES=y`, `KPROBE_EVENTS=y`, `KALLSYMS_ALL=y`, `EXT4_FS=y`, `HEADERS_INSTALL=y`, `SECURITY_DEFEX` unset. | Appends `susfs.config` unless skipped. | Manager source is fetched externally; exact revision can vary unless the ref input is pinned. |
-| SukiSU-Nova (`sukisu`) | `sukisu.config`: `KSU=y`, `KPROBES=y`, `EXT4_FS=y`, `KSU_SUSFS=y`, `KSU_SUSFS_INLINE_HOOK=y`, `SECURITY_DEFEX` unset. | Also appends the common `susfs.config` unless skipped. | SUSFS script checks for SukiSU-specific Kconfig and source integration. |
-| KazeSU (`kazesu`) | `kazesu.configs`: `KSU=y`, `KPM=y`, `KPROBES=y`, `KPROBE_EVENTS=y`, `KALLSYMS=y`, `KALLSYMS_ALL=y`, `EXT4_FS=y`, `MODULES=y`, `MODULE_UNLOAD=y`, `SECURITY_DEFEX` unset. | Script explicitly skips SUSFS for KazeSU. | External manager source and `KPM` Kconfig resolution are build-dependent. |
-| BakaSU (`bakasu`) | `bakasu.config`: `KSU=y`, `KSU_SUSFS=y`, `KALLSYMS_ALL=y`, `KPROBES=y`, `EXT4_FS=y`, `KSU_TRACEPOINT_HOOK` unset, `SECURITY_DEFEX` unset. | Appends common `susfs.config` unless skipped. | Both the manager fragment and common SUSFS fragment declare `KSU_SUSFS=y`. |
-| No manager (`none`) | No manager fragment is appended. | Disabled by the manager-selection logic. | The base `SECURITY_DEFEX=y` declaration has no selected manager fragment to override it. |
-| LKM host fragment | `lkm-host.config`: `MODULES=y`, `MODULE_UNLOAD=y`, `KPROBES=y`, `HAVE_KPROBES=y`, `KPROBE_EVENTS=y`, `EXT4_FS=y`, `KALLSYMS=y`, `KALLSYMS_ALL=y`; module signature force and Samsung DEFEX/DSMS settings unset. | Not selected by `scripts/build_ksu.sh`. | This is an available fragment, not part of the current build sequence. |
+| KernelSU-Next (`next`, script default) | `ksu.config`: `KSU=y`, `KPROBES=y`, `KPROBE_EVENTS=y`, `EXT4_FS=y`; `KSU_DEBUG` unset. | Adds common SUSFS settings when enabled. | Workflow `ksun` maps to `next`; common Samsung fragment is applied last. |
+| FinaSU (`finasu`) | `finasu.config`: `KSU=y`, `KPROBES=y`, `KPROBE_EVENTS=y`, `KALLSYMS_ALL=y`, `EXT4_FS=y`, `HEADERS_INSTALL=y`. | Adds common SUSFS settings when enabled. | Manager source is fetched externally; exact revision can vary unless pinned. |
+| SukiSU-Nova (`sukisu`) | `sukisu.config`: `KSU=y`, `KPROBES=y`, `EXT4_FS=y`. | Adds common SUSFS settings when enabled; SukiSU-specific inline-hook requirement is validated. | SUSFS integration is manager-specific. |
+| KazeSU (`kazesu`) | `kazesu.configs`: `KSU=y`, `KPM=y`, `KPROBES=y`, `KPROBE_EVENTS=y`, `KALLSYMS=y`, `KALLSYMS_ALL=y`, `EXT4_FS=y`, `MODULES=y`, `MODULE_UNLOAD=y`. | Script explicitly skips SUSFS for KazeSU. | External manager source and `KPM` Kconfig resolution are build-dependent. |
+| BakaSU (`bakasu`) | `bakasu.config`: `KSU=y`, `KSU_SUSFS=y`, `KALLSYMS_ALL=y`, `KPROBES=y`, `EXT4_FS=y`, `KSU_TRACEPOINT_HOOK` unset. | SUSFS is mandatory for this integration; selecting it off is rejected. | Root-specific BakaSU options remain in its own fragment. |
+| No manager (`none`) | No manager fragment is appended. | KSU/SUSFS remain absent; shared security config keeps DEFEX enabled. | The generated root-aware fragment explicitly preserves platform DEFEX settings. |
+| LKM host fragment | `lkm-host.config`: `MODULES=y`, `MODULE_UNLOAD=y`, `KPROBES=y`, `HAVE_KPROBES=y`, `KPROBE_EVENTS=y`, `EXT4_FS=y`, `KALLSYMS=y`, `KALLSYMS_ALL=y`; module signature force and Samsung DEFEX settings unset. | Not selected by `scripts/build_ksu.sh`. | This is an available fragment, not part of the current build sequence. |
 
 `SUSFS` configuration fragment values:
 
@@ -362,12 +367,13 @@ identified; values to the right of `→` occur later in merge order:
 | `CONFIG_MTK_SCHED_FAST_LOAD_TRACKING` | `y` → `n` | MediaTek defconfig → MT6833 overlay |
 | `CONFIG_MTK_MBRAINK`, `CONFIG_MTK_MBRAINK_MT6991`, `CONFIG_MTK_C2PS` | each `m` → `n` | MediaTek defconfig → MT6833 overlay |
 
-The root-manager build adds another deliberate collision:
-`CONFIG_SECURITY_DEFEX=y` in `mediatek-bazel_defconfig` is followed by
-`CONFIG_SECURITY_DEFEX=n` in the selected built-in manager fragments. That
-override is absent for the `none` selection. In the KSU-Next pipeline, the
-base also declares `CONFIG_PM_DEBUG=y` while the MT6833 overlay declares it
-unset.
+The root-manager build applies Samsung security policy after the manager,
+SUSFS, and optional fragments: `SECURITY_DEFEX=n` for the five root-manager
+entries and `SECURITY_DEFEX=y` for `none`. The corresponding
+`SECURITY_DEFEX_USER` setting follows the same policy. This is generated by
+`scripts/generate_samsung_security_config.sh`, not duplicated across manager
+fragments. In the KSU-Next pipeline, the base also declares
+`CONFIG_PM_DEBUG=y` while the MT6833 overlay declares it unset.
 
 The `S96901AA1.config` and `S96901AA1_debug.config` repeat most of the same
 values. Four input-booster symbols occur only in the former and are not
@@ -387,10 +393,11 @@ subsystems (for example `fs/overlayfs/Kconfig`, `fs/f2fs/Kconfig`,
 `drivers/cpufreq/Kconfig`, and `kernel/bpf/Kconfig`).
 
 No KernelSU or SUSFS Kconfig tree is checked in under the audited repository
-paths. The manager integration scripts expect to fetch or stage that source.
-Consequently, repository fragments can state `CONFIG_KSU=y` or
-`CONFIG_KSU_SUSFS=y`, but this static audit cannot verify the selected
-external Kconfig definitions, dependencies, or resulting final `.config`.
+paths. The manager integration scripts fetch or stage that source, and the
+configuration-only workflow validates the resulting manager `.config` after
+`olddefconfig`. The local configuration-only check recorded above covers
+`none`; manager settings require running that workflow with the corresponding
+manager selection.
 
 ## Values that cannot be established by this static audit
 
