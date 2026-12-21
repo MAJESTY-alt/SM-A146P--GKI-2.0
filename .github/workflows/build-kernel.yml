@@ -27,37 +27,7 @@ on:
         description: "Enable NoMount filesystem mount-detection integration"
         type: boolean
         default: true
-        required: true
-
-      lto_mode:
-        description: "Enable ThinLTO"
-        type: boolean
-        default: true
-        required: true
-
-      memory_profile:
-        description: "Enable expanded memory options"
-        type: boolean
-        default: true
-        required: true
-
-      storage_profile:
-        description: "Enable expanded storage options"
-        type: boolean
-        default: true
-        required: true
-
-      network_profile:
-        description: "Enable expanded network options"
-        type: boolean
-        default: true
-        required: true
-
-      debugging_profile:
-        description: "Enable expanded debugging options"
-        type: boolean
-        default: true
-        required: true
+        required: true      
 
       zram_writeback:
         description: "Enable ZRAM writeback"
@@ -77,6 +47,36 @@ on:
         default: true
         required: true
 
+      lto_mode:
+        description: "Enable ThinLTO"
+        type: boolean
+        default: false
+        required: true
+
+      memory_profile:
+        description: "Enable expanded memory options"
+        type: boolean
+        default: false
+        required: true
+
+      storage_profile:
+        description: "Enable expanded storage options"
+        type: boolean
+        default: false
+        required: true
+
+      network_profile:
+        description: "Enable expanded network options"
+        type: boolean
+        default: false
+        required: true
+
+      debugging_profile:
+        description: "Enable expanded debugging options"
+        type: boolean
+        default: false
+        required: true
+      
       config_only:
         description: "Generate config only (skip kernel compilation)"
         type: boolean
