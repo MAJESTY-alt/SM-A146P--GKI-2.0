@@ -94,7 +94,7 @@ case "$ROOT_FLAVOR" in
         ;;
     next|finasu|sukisu|kazesu|bakasu)
         check_config SECURITY_DEFEX n
-        check_config SECURITY_DEFEX_USER n
+        check_config_any SECURITY_DEFEX_USER n undef
         ;;
     *)
         echo "ERROR: Unknown root flavor: $ROOT_FLAVOR"
