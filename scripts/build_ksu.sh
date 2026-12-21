@@ -145,7 +145,7 @@ log "Kernel source tree and Git commit are unchanged"
 
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX#-}"
 
-KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-A146PXXSMEZK1-dirty-MAJESTY"
+KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-dirty-MAJESTY"
 
 log "Kernel source commit: $KERNEL_COMMIT"
 log "Kernel source status: ${KERNEL_DIRTY:-clean}"
