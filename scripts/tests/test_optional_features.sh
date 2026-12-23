@@ -37,6 +37,18 @@ run_generator "$TMP_DIR/kleaf.config" \
 grep -q '^CONFIG_ZRAM=m$' "$TMP_DIR/kleaf.config"
 grep -q '^CONFIG_ZRAM_WRITEBACK=y$' "$TMP_DIR/kleaf.config"
 
+cat > "$TMP_DIR/kleaf-final.config" <<'CONFIG'
+CONFIG_ZRAM=m
+CONFIG_ZRAM_WRITEBACK=y
+# CONFIG_IP6_NF_NAT is not set
+# CONFIG_IP_SET is not set
+# CONFIG_IP_NF_TARGET_TTL is not set
+# CONFIG_NETFILTER_XT_TARGET_HL is not set
+# CONFIG_NOMOUNT is not set
+CONFIG
+KERNEL_SOURCE=6.6.127 FEATURE_ZRAM_WRITEBACK=true \
+    bash "$ROOT/scripts/verify_optional_features_config.sh" "$TMP_DIR/kleaf-final.config"
+
 run_generator "$TMP_DIR/expanded.config" \
     KSU=sukisu LTO_MODE=thin MEMORY_PROFILE=expanded \
     STORAGE_PROFILE=expanded NETWORK_PROFILE=expanded DEBUGGING_PROFILE=expanded \

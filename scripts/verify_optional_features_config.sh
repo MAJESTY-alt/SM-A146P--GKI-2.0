@@ -69,7 +69,11 @@ if [[ "${DEBUGGING_PROFILE:-default}" == "expanded" ]]; then
 fi
 
 if [[ "${FEATURE_ZRAM_WRITEBACK:-true}" == "true" ]]; then
-    check_config ZRAM y
+    if [[ "${KERNEL_SOURCE:-6.6.89}" == "6.6.127" ]]; then
+        check_config ZRAM m
+    else
+        check_config ZRAM y
+    fi
     check_config ZRAM_WRITEBACK y
 else
     check_config ZRAM m
