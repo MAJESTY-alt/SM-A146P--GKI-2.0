@@ -21,12 +21,18 @@ from pathlib import Path
 
 output = Path("../out/target/product/a14xm/obj/KERNEL_OBJ/build.config")
 output.parent.mkdir(parents=True, exist_ok=True)
-output.write_text("test build config\n")
+output.write_text(
+    'if [ "x${GKI_BUILD_CONFIG}" == "x" ]; then\n'
+    '  GKI_CHECK=unset\n'
+    'fi\n'
+)
 PY
 
 cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/kleaf/_setup_env.sh" <<'SH'
 KERNEL_VERSION_NUM=6.6
 ROOT_DIR="$FAKE_SOURCE_ROOT/kernel"
+source "$ROOT_DIR/$BUILD_CONFIG"
+[[ "$GKI_CHECK" == "unset" ]]
 SH
 
 cat > "$SOURCE_ROOT/kernel/tools/bazel" <<'SH'

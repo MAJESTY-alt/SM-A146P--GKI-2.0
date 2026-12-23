@@ -332,6 +332,7 @@ jobs:
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
           set -euo pipefail
+          mkdir -p out/logs
 
           [ -n "$KSU_REF" ] || unset KSU_REF
           [ -n "$FINASU_REF" ] || unset FINASU_REF
@@ -344,7 +345,7 @@ jobs:
             unset CLANG_DIR
           fi
 
-          ./scripts/build_ksu.sh
+          ./scripts/build_ksu.sh 2>&1 | tee out/logs/build.log
 
           if [ "$CONFIG_ONLY" = "1" ]; then
             test -s out/dist/kernel.config
@@ -382,12 +383,17 @@ jobs:
             out/dist/kernel.config "$KSU" "$SUSFS_ENABLED"
 
       - name: Upload configuration-only output
-        if: ${{ inputs.config_only }}
+        if: ${{ always() && inputs.config_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: SM-A146P-${{ matrix.ksu }}-CONFIG
-          path: out/dist/kernel.config
-          if-no-files-found: error
+          path: |
+            out/dist/kernel.config
+            out/obj/.config
+            out/logs/build.log
+            out/samsung_a146u_kernel_source/out/target/product/a14xm/obj/KERNEL_OBJ/build.config*
+            out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6/kernel/configs/majesty-workflow.config
+          if-no-files-found: warn
           compression-level: 0
 
       - name: Resolve root manager version and filename

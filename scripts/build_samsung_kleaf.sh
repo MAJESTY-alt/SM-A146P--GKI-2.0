@@ -50,7 +50,12 @@ export PROJECT MODE
 if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
     (
         cd "$SOURCE_ROOT/kernel"
+        # Samsung's native build.sh uses `set -e`, not `set -u`. Its generated
+        # build.config checks optional variables such as GKI_BUILD_CONFIG
+        # before assigning them, so source the native environment accordingly.
+        set +u
         source "$DEVICE_MODULES_DIR/kernel/kleaf/_setup_env.sh"
+        set -u
 
         BAZEL_OUT_ARGS=(
             "--output_user_root=$OUT_DIR"
