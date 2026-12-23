@@ -340,12 +340,10 @@ add_kleaf_manager_include_paths() {
         fi
     done
 
-    if [[ "$KSU" == "kazesu" ]]; then
-        # KazeSU's embedded preinit runner uses its own compiler flags.
+    if grep -q '^KSU_RUNNER_CFLAGS[[:space:]]*:=' "$kbuild"; then
+        # Embedded preinit runners use a separate compiler command.
         local runner_include_line="KSU_RUNNER_CFLAGS += -I\$(srctree)/$KSU_DIRNAME"
         if ! grep -Fq "$runner_include_line" "$kbuild"; then
-            grep -q '^KSU_RUNNER_CFLAGS[[:space:]]*:=' "$kbuild" ||
-                die "KazeSU preinit runner compiler flags are missing: $kbuild"
             printf '\n%s\n' "$runner_include_line" >> "$kbuild"
         fi
     fi
