@@ -51,7 +51,7 @@ Chipset| MediaTek Dimensity 700
 
 Platform| MT6833
 
-Kernel Version| Linux 6.6.89/6.6.6.127 
+Kernel Version| Linux 6.6.89/6.6.127
 
 Android Target| Android 15
 
@@ -149,7 +149,14 @@ Built-in root builds are the recommended option until LKM support has been prope
 <p align="center">
   <strong>Build and Release Process
 
-The project uses GitHub Actions to automate kernel configuration, compilation, packaging, and release preparation.</strong>
+The project uses GitHub Actions to automate kernel configuration, compilation, packaging, and release preparation.
+
+The workflow supports two kernel sources without replacing either build path:
+
+- `6.6.89` builds the checked-in Android Common Kernel source with the existing Make-based pipeline.
+- `6.6.127` clones `MAJESTY-alt/samsung_a146u_kernel_source` and builds the `a14xm` / MT6833 project with Samsung's KLEAF/Bazel build system.
+
+Select `kernel_source` when starting **Actions → Build kernel / KernelSU**. Root manager, SUSFS, Droidspaces, NoMount, profile, packaging, and release inputs remain shared; a selected feature that cannot be applied or verified against the chosen source fails the build.</strong>
   <br>
 
 <p align="center">

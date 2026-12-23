@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KERNEL_DIR="$ROOT/kernel-6.6"
-DM_DIR="$ROOT/kernel/kernel_device_modules-6.6"
+KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel-6.6}"
+DM_DIR="${DM_DIR:-$ROOT/kernel/kernel_device_modules-6.6}"
 OUTPUT="${1:?Usage: $0 <output-config-fragment>}"
 
 LTO_MODE="${LTO_MODE:-default}"
