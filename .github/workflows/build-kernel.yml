@@ -258,6 +258,15 @@ jobs:
             "$KERNEL_ROOT/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8" \
             https://git.codelinaro.org/clo/la/kernelplatform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8 \
             dd099b5d68822602228e2af66693e61e7b54e0a9
+          # This Kleaf platform package is missing from Samsung's snapshot,
+          # but the pinned clang toolchain requires its libc constraints.
+          fetch_project \
+            "$GITHUB_WORKSPACE/out/kleaf-kernel-build" \
+            https://android.googlesource.com/kernel/build \
+            9ba1a0330fcf4b05096379b4578a9b5c9e52a06a
+          install -D \
+            "$GITHUB_WORKSPACE/out/kleaf-kernel-build/kleaf/platforms/libc/BUILD.bazel" \
+            "$KERNEL_ROOT/build/kernel/kleaf/platforms/libc/BUILD.bazel"
           fetch_project \
             "$SOURCE_ROOT/external/bazel-skylib" \
             https://android.googlesource.com/platform/external/bazel-skylib \
