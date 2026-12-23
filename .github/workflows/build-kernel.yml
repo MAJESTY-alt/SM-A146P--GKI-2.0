@@ -231,10 +231,11 @@ jobs:
             "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
             https://android.googlesource.com/kernel/prebuilts/build-tools \
             2d1afffbc5cb8b2f288fece6cfe8f770f0c8914d
+          # Keep Kleaf metadata aligned with the Android 15 compiler archive.
           fetch_project \
             "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
             https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
-            e010c9e1eb938c9c331d484f6234102856512459
+            921f6da692b1ffc96a0daa7e741373f0089d40b0
           CLANG_PACKAGE="$KERNEL_ROOT/prebuilts/clang/host/linux-x86/clang-${CLANG_VERSION}"
           mkdir -p "$CLANG_PACKAGE"
           curl -fL --retry 5 --retry-delay 10 \
