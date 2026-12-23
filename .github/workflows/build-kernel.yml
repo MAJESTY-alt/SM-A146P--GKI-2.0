@@ -279,7 +279,7 @@ jobs:
             https://android.googlesource.com/platform/external/bazelbuild-rules_pkg \
             main-kernel-build-2024
           fetch_project \
-            "$KERNEL_ROOT/external/python/absl-py" \
+            "$SOURCE_ROOT/external/python/absl-py" \
             https://android.googlesource.com/platform/external/python/absl-py \
             main-kernel-build-2024
           fetch_project \
