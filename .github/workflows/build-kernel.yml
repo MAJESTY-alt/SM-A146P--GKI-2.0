@@ -417,6 +417,7 @@ jobs:
         shell: bash
         env:
           KSU: ${{ matrix.ksu }}
+          KERNEL_SOURCE: ${{ inputs.kernel_source || '6.6.89' }}
           KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
           DM_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6', github.workspace) || format('{0}/kernel/kernel_device_modules-6.6', github.workspace) }}
           LTO_MODE: ${{ inputs.lto_mode && 'thin' || 'default' }}

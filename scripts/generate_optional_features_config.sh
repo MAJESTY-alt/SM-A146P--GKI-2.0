@@ -18,6 +18,7 @@ FEATURE_ZRAM_WRITEBACK="${FEATURE_ZRAM_WRITEBACK:-true}"
 FEATURE_IPV6_NAT_IPSET="${FEATURE_IPV6_NAT_IPSET:-false}"
 FEATURE_TTL="${FEATURE_TTL:-false}"
 KSU="${KSU:-next}"
+KERNEL_SOURCE="${KERNEL_SOURCE:-6.6.89}"
 
 die() {
     printf 'ERROR: %s\n' "$*" >&2
@@ -125,7 +126,11 @@ if [[ "$DEBUGGING_PROFILE" == "expanded" ]]; then
 fi
 
 if [[ "$FEATURE_ZRAM_WRITEBACK" == "true" ]]; then
-    set_symbol ZRAM y
+    if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+        set_symbol ZRAM m
+    else
+        set_symbol ZRAM y
+    fi
     set_symbol ZRAM_WRITEBACK y
 else
     set_symbol ZRAM m
