@@ -231,6 +231,14 @@ jobs:
             "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
             https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
             e010c9e1eb938c9c331d484f6234102856512459
+          CLANG_PACKAGE="$KERNEL_ROOT/prebuilts/clang/host/linux-x86/clang-${CLANG_VERSION}"
+          mkdir -p "$CLANG_PACKAGE"
+          curl -fL --retry 5 --retry-delay 10 \
+            -o "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz" \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
+          tar xzf "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz" -C "$CLANG_PACKAGE"
+          rm "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz"
+          test -x "$CLANG_PACKAGE/bin/llvm-strings"
           fetch_project \
             "$KERNEL_ROOT/prebuilts/jdk/jdk11" \
             https://android.googlesource.com/platform/prebuilts/jdk/jdk11 \
