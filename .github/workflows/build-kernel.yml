@@ -259,23 +259,23 @@ jobs:
             https://android.googlesource.com/platform/external/bazel-skylib \
             2e592d3431c684627439f6a7187b7f8b6e10d673
           fetch_project \
-            "$KERNEL_ROOT/external/bazelbuild-rules_license" \
+            "$SOURCE_ROOT/external/bazelbuild-rules_license" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_license \
             f578df4fd057ffe2023728444759535685631548
           fetch_project \
-            "$KERNEL_ROOT/external/bazelbuild-rules_python" \
+            "$SOURCE_ROOT/external/bazelbuild-rules_python" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_python \
             f8bf92f8409caae3380402c1e8a673f5ff2b5862
           fetch_project \
-            "$KERNEL_ROOT/external/bazelbuild-rules_rust" \
+            "$SOURCE_ROOT/external/bazelbuild-rules_rust" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_rust \
             829e53ea17768f68c7cc8a6b7574ff151e0d9b45
           fetch_project \
-            "$KERNEL_ROOT/external/bazelbuild-rules_cc" \
+            "$SOURCE_ROOT/external/bazelbuild-rules_cc" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_cc \
             main-kernel-build-2024
           fetch_project \
-            "$KERNEL_ROOT/external/bazelbuild-rules_pkg" \
+            "$SOURCE_ROOT/external/bazelbuild-rules_pkg" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_pkg \
             main-kernel-build-2024
           fetch_project \
@@ -283,11 +283,11 @@ jobs:
             https://android.googlesource.com/platform/external/python/absl-py \
             main-kernel-build-2024
           fetch_project \
-            "$KERNEL_ROOT/external/libcap" \
+            "$SOURCE_ROOT/external/libcap" \
             https://android.googlesource.com/platform/external/libcap \
             main-kernel-build-2024
           fetch_project \
-            "$KERNEL_ROOT/external/libcap-ng" \
+            "$SOURCE_ROOT/external/libcap-ng" \
             https://android.googlesource.com/platform/external/libcap-ng \
             main-kernel-build-2024
           fetch_project \
