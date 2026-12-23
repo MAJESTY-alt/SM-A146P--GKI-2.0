@@ -225,10 +225,12 @@ jobs:
             "$KERNEL_ROOT/prebuilts/build-tools" \
             https://android.googlesource.com/platform/prebuilts/build-tools \
             d91d878ca61f179f08161888beab574aa38bcddd
+          # Samsung's hermetic-tools rule also depends on exported file labels
+          # from the pre-migration kernel build-tools package.
           fetch_project \
             "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
             https://android.googlesource.com/kernel/prebuilts/build-tools \
-            1b27d511686baf431fb8b084d0c421fb5d056125
+            2d1afffbc5cb8b2f288fece6cfe8f770f0c8914d
           fetch_project \
             "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
             https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
