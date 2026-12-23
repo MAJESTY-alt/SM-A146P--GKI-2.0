@@ -47,7 +47,7 @@ case "$KSU" in
         KSU_MODE="builtin"
         FINASU_REF="${FINASU_REF:-}"
         FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
-        FINASU_DIRNAME="FinaSU"
+        KSU_DIRNAME="FinaSU"
         KSU_LABEL="FINASU"
         ;;
     kazesu)
@@ -415,9 +415,9 @@ case "$KSU" in
 
     finasu)
         if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
-            KSU_SRC="$KERNEL_DIR/$FINASU_DIRNAME"
+            KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
         else
-            KSU_SRC="$ROOT/$FINASU_DIRNAME"
+            KSU_SRC="$ROOT/$KSU_DIRNAME"
         fi
 
         resolve_source \
