@@ -145,7 +145,11 @@ log "Kernel source version: $KERNEL_SOURCE_VERSION"
 
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX#-}"
 
-KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-dirty-MAJESTY"
+if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+    KERNEL_LOCALVERSION="-A146PXXULEZJ3-MAJESTY"
+else
+    KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-dirty-MAJESTY"
+fi
 
 log "Kernel source commit: $KERNEL_COMMIT"
 log "Kernel source status: ${KERNEL_DIRTY:-clean}"
