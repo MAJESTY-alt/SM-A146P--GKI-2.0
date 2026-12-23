@@ -219,10 +219,12 @@ jobs:
             git -C "$path" checkout --detach FETCH_HEAD
           }
 
+          # This Kleaf source directly labels build-tools files; use the
+          # Android 15 release snapshot with compatible file visibility.
           fetch_project \
             "$KERNEL_ROOT/prebuilts/build-tools" \
             https://android.googlesource.com/platform/prebuilts/build-tools \
-            24ff285ef2e5ce8b9bc43f0a3365f882a70eb7ff
+            d91d878ca61f179f08161888beab574aa38bcddd
           fetch_project \
             "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
             https://android.googlesource.com/kernel/prebuilts/build-tools \
