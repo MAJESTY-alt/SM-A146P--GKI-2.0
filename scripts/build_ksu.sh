@@ -326,16 +326,29 @@ add_kleaf_manager_include_paths() {
     [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "bakasu" && "$KSU" != "none" ]] || return 0
 
     local kbuild="$KERNEL_DIR/drivers/kernelsu/Kbuild"
-    local include_line="ccflags-y += -I\$(srctree)/$KSU_DIRNAME"
     [[ -f "$kbuild" ]] || die "Root manager Kbuild is missing: $kbuild"
-    grep -Fq "$include_line" "$kbuild" && return 0
 
-    {
-        printf '\n%s\n' "$include_line"
-        printf 'ccflags-y += -I$(srctree)/%s/kernel\n' "$KSU_DIRNAME"
-        printf 'ccflags-y += -I$(srctree)/%s/kernel/include\n' "$KSU_DIRNAME"
-        printf 'ccflags-y += -I$(srctree)/%s/include\n' "$KSU_DIRNAME"
-    } >> "$kbuild"
+    local include_root
+    for include_root in \
+        "$KSU_DIRNAME" \
+        "$KSU_DIRNAME/kernel" \
+        "$KSU_DIRNAME/kernel/include" \
+        "$KSU_DIRNAME/include"; do
+        local include_line="subdir-ccflags-y += -I\$(srctree)/$include_root"
+        if ! grep -Fq "$include_line" "$kbuild"; then
+            printf '\n%s\n' "$include_line" >> "$kbuild"
+        fi
+    done
+
+    if [[ "$KSU" == "kazesu" ]]; then
+        # KazeSU's embedded preinit runner uses its own compiler flags.
+        local runner_include_line="KSU_RUNNER_CFLAGS += -I\$(srctree)/$KSU_DIRNAME"
+        if ! grep -Fq "$runner_include_line" "$kbuild"; then
+            grep -q '^KSU_RUNNER_CFLAGS[[:space:]]*:=' "$kbuild" ||
+                die "KazeSU preinit runner compiler flags are missing: $kbuild"
+            printf '\n%s\n' "$runner_include_line" >> "$kbuild"
+        fi
+    fi
 }
 
 # ---------------------------------------------------------

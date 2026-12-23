@@ -55,7 +55,6 @@ for marker in markers:
         raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
     goals = (
         f'                    "KSU_SRC={ksu_src}",',
-        f'                    "KCFLAGS+=-I$(srctree)/{ksu_src.parent.name}",',
     )
     existing = text[make_goals:list_end]
     missing = [goal for goal in goals if goal not in existing]

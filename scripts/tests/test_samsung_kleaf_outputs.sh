@@ -65,6 +65,28 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -q '^test config$' "$BUILD_OBJ/.config"
 
+MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
+mkdir -p "$(dirname "$MGK_RULES")"
+cat > "$MGK_RULES" <<'BZL'
+kernel_build(
+    name = "{}_kernel_aarch64.{}".format(name, build),
+    make_goals = [
+                ],
+)
+kernel_build(
+    name = "{}.{}".format(name, build),
+    make_goals = [
+                ],
+)
+BZL
+mkdir -p "$SOURCE_ROOT/kernel/KernelSU/kernel"
+KLEAF_OVERLAY_NAME=majesty-workflow.config \
+    KLEAF_KSU_SRC="$SOURCE_ROOT/kernel/KernelSU/kernel" \
+    CONFIG_ONLY=1 \
+    bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+[[ "$(grep -Fc "KSU_SRC=$SOURCE_ROOT/kernel/KernelSU/kernel" "$MGK_RULES")" == 2 ]]
+! grep -q 'KCFLAGS' "$MGK_RULES"
+
 KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -q '^kernel image$' "$DIST/Image"
