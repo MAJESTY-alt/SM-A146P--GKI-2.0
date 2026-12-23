@@ -226,9 +226,14 @@ jobs:
             "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
             https://android.googlesource.com/kernel/prebuilts/build-tools \
             1b27d511686baf431fb8b084d0c421fb5d056125
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
+            e010c9e1eb938c9c331d484f6234102856512459
 
           test -x "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
           test -x "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
+          test -f "$KERNEL_ROOT/prebuilts/clang/host/linux-x86/kleaf/clang_toolchain_repository.bzl"
           "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3" --version
           "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel" --version
 
