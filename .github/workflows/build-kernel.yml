@@ -199,6 +199,39 @@ jobs:
           test -f out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6/build.sh
           test -f out/samsung_a146u_kernel_source/kernel/WORKSPACE
 
+      - name: Prepare native Samsung KLEAF tools
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.kernel_source == '6.6.127' }}
+        run: |
+          set -euo pipefail
+
+          KERNEL_ROOT="$GITHUB_WORKSPACE/out/samsung_a146u_kernel_source/kernel"
+
+          fetch_project() {
+            local path="$1"
+            local url="$2"
+            local revision="$3"
+
+            mkdir -p "$path"
+            git -C "$path" init
+            git -C "$path" remote add origin "$url"
+            git -C "$path" fetch --depth=1 origin "$revision"
+            git -C "$path" checkout --detach FETCH_HEAD
+          }
+
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/build-tools" \
+            https://android.googlesource.com/platform/prebuilts/build-tools \
+            b1568156f0e368a17039ecd00b74b591e2d582f5
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
+            https://android.googlesource.com/kernel/prebuilts/build-tools \
+            b6d7f437a6788bf8403c3c21695323cd059bff38
+
+          test -x "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
+          test -x "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
+          "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3" --version
+          "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel" --version
+
       - name: Download and inspect SUSFS patch
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
         shell: bash
