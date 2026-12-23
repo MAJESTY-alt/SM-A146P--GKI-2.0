@@ -275,10 +275,11 @@ jobs:
             "$SOURCE_ROOT/external/bazelbuild-rules_license" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_license \
             f578df4fd057ffe2023728444759535685631548
+          # Match Android 15's legacy WORKSPACE-compatible rules_python.
           fetch_project \
             "$SOURCE_ROOT/external/bazelbuild-rules_python" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_python \
-            f8bf92f8409caae3380402c1e8a673f5ff2b5862
+            3ce389b00f1fcc8543501959403df8e761093465
           fetch_project \
             "$SOURCE_ROOT/external/bazelbuild-rules_rust" \
             https://android.googlesource.com/platform/external/bazelbuild-rules_rust \
