@@ -221,11 +221,11 @@ jobs:
           fetch_project \
             "$KERNEL_ROOT/prebuilts/build-tools" \
             https://android.googlesource.com/platform/prebuilts/build-tools \
-            b1568156f0e368a17039ecd00b74b591e2d582f5
+            24ff285ef2e5ce8b9bc43f0a3365f882a70eb7ff
           fetch_project \
             "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
             https://android.googlesource.com/kernel/prebuilts/build-tools \
-            b6d7f437a6788bf8403c3c21695323cd059bff38
+            1b27d511686baf431fb8b084d0c421fb5d056125
 
           test -x "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
           test -x "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
