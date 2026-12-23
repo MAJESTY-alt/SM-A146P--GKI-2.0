@@ -255,7 +255,7 @@ jobs:
             https://android.googlesource.com/platform/prebuilts/rust \
             main-kernel-build-2024
           fetch_project \
-            "$KERNEL_ROOT/external/bazel-skylib" \
+            "$SOURCE_ROOT/external/bazel-skylib" \
             https://android.googlesource.com/platform/external/bazel-skylib \
             2e592d3431c684627439f6a7187b7f8b6e10d673
           fetch_project \
