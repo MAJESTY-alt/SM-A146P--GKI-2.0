@@ -4,14 +4,15 @@ set -euo pipefail
 ROOT="${1:-.}"
 FLAVOR="${2:-next}"
 ROOT="$(cd "$ROOT" && pwd)"
+KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel-6.6}"
 
 case "$FLAVOR" in
     next)
-        SOURCE="$ROOT/kernel-6.6/KernelSU-Next"
+        SOURCE="$KERNEL_DIR/KernelSU-Next"
         LABEL="KSUN"
         ;;
     sukisu)
-        SOURCE="$ROOT/kernel-6.6/SukiSU-Nova"
+        SOURCE="$KERNEL_DIR/SukiSU-Nova"
         LABEL="SUKISU"
         ;;
     finasu)
@@ -19,11 +20,11 @@ case "$FLAVOR" in
         LABEL="FINASU"
         ;;
     kazesu)
-        SOURCE="$ROOT/kernel-6.6/KernelSU"
+        SOURCE="$KERNEL_DIR/KernelSU"
         LABEL="KAZESU"
         ;;    
     bakasu)
-        SOURCE="$ROOT/kernel-6.6/BakaSU"
+        SOURCE="$KERNEL_DIR/BakaSU"
         LABEL="BAKASU"
         ;;    
      none)

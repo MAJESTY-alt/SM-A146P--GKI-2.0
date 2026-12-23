@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KERNEL_DIR="$ROOT/kernel-6.6"
+KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel-6.6}"
 CONFIG_FILE="${1:?Usage: $0 <generated-kernel-config>}"
 
 die() {

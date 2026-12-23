@@ -16,7 +16,7 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KERNEL_DIR="$(cd "$SCRIPT_DIR/../kernel-6.6" && pwd)"
+KERNEL_DIR="${KERNEL_DIR:-$(cd "$SCRIPT_DIR/../kernel-6.6" && pwd)}"
 
 check_config() {
     local name="$1"
