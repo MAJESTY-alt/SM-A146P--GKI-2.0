@@ -5,8 +5,24 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KERNEL_DIR="$ROOT/kernel-6.6"
-DM_DIR="$ROOT/kernel/kernel_device_modules-6.6"
+KERNEL_SOURCE="${KERNEL_SOURCE:-6.6.89}"
+SAMSUNG_SOURCE_DIR="${SAMSUNG_SOURCE_DIR:-$ROOT/out/samsung_a146u_kernel_source}"
+
+case "$KERNEL_SOURCE" in
+    6.6.89)
+        KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel-6.6}"
+        DM_DIR="${DM_DIR:-$ROOT/kernel/kernel_device_modules-6.6}"
+        ;;
+    6.6.127)
+        KERNEL_DIR="${KERNEL_DIR:-$SAMSUNG_SOURCE_DIR/kernel-6.6}"
+        DM_DIR="${DM_DIR:-$SAMSUNG_SOURCE_DIR/kernel/kernel_device_modules-6.6}"
+        ;;
+    *)
+        echo "KERNEL_SOURCE must be 6.6.89 or 6.6.127" >&2
+        exit 1
+        ;;
+esac
+export KERNEL_DIR DM_DIR
 
 KSU="${KSU:-next}"
 
@@ -31,7 +47,7 @@ case "$KSU" in
         KSU_MODE="builtin"
         FINASU_REF="${FINASU_REF:-}"
         FINASU_REPO="${FINASU_REPO:-https://github.com/LyraVoid/FinaSU.git}"
-        FINASU_DIRNAME="FinaSU"
+        KSU_DIRNAME="FinaSU"
         KSU_LABEL="FINASU"
         ;;
     kazesu)
@@ -67,7 +83,7 @@ OUT_DIR="${OUT_DIR:-$ROOT/out}"
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX:-}"
 EXTRA_CONFIG="${EXTRA_CONFIG:-}"
 OPTIONAL_CONFIG="${OPTIONAL_CONFIG:-}"
-KERNEL_VERSION="${KERNEL_VERSION:-6.6.127}"
+KERNEL_VERSION="${KERNEL_VERSION:-$KERNEL_SOURCE}"
 
 BUILD_OBJ="$OUT_DIR/obj"
 DIST="$OUT_DIR/dist"
@@ -101,10 +117,8 @@ if [ -n "$(git -C "$KERNEL_DIR" status --porcelain --untracked-files=no)" ]; the
 fi
 
 # ---------------------------------------------------------
-# Kernel version metadata override
+# Kernel source version
 # ---------------------------------------------------------
-# This changes only VERSION/PATCHLEVEL/SUBLEVEL in the checked-out kernel
-# Makefile for this CI build. It does NOT fetch, replace, or patch kernel source.
 
 KERNEL_MAKEFILE="$KERNEL_DIR/Makefile"
 [ -f "$KERNEL_MAKEFILE" ] || die "Kernel Makefile not found: $KERNEL_MAKEFILE"
@@ -119,29 +133,11 @@ KERNEL_SOURCE_VERSION="$(awk '
     }
 ' "$KERNEL_MAKEFILE")" || die "Could not read original kernel version metadata"
 
-if [ "${CONFIG_ONLY:-0}" != 1 ]; then
-    if [[ ! "$KERNEL_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-        die "Invalid KERNEL_VERSION '$KERNEL_VERSION' (expected format: 6.6.127)"
-    fi
-
-    for setting in VERSION PATCHLEVEL SUBLEVEL; do
-        count="$(grep -Ec "^${setting} = [0-9]+$" "$KERNEL_MAKEFILE" || true)"
-        [ "$count" = "1" ] || die "Expected exactly one '${setting} = number' entry in $KERNEL_MAKEFILE"
-    done
-
-    IFS='.' read -r KERNEL_MAJOR KERNEL_MINOR KERNEL_PATCH <<< "$KERNEL_VERSION"
-    sed -i -E \
-        -e "s/^VERSION = [0-9]+$/VERSION = ${KERNEL_MAJOR}/" \
-        -e "s/^PATCHLEVEL = [0-9]+$/PATCHLEVEL = ${KERNEL_MINOR}/" \
-        -e "s/^SUBLEVEL = [0-9]+$/SUBLEVEL = ${KERNEL_PATCH}/" \
-        "$KERNEL_MAKEFILE"
-
-    log "Kernel source metadata before override: $KERNEL_SOURCE_VERSION"
-    log "Kernel version metadata for this build: $KERNEL_VERSION"
-    log "Kernel source tree and Git commit are unchanged"
-else
-    log "Configuration-only mode: kernel source version metadata will not be edited"
+if [[ "$KERNEL_SOURCE_VERSION" != "$KERNEL_VERSION" ]]; then
+    die "Selected source $KERNEL_SOURCE expects Linux $KERNEL_VERSION, found $KERNEL_SOURCE_VERSION"
 fi
+
+log "Kernel source version: $KERNEL_SOURCE_VERSION"
 
 # ---------------------------------------------------------
 # Kernel branding
@@ -149,7 +145,11 @@ fi
 
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX#-}"
 
-KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-dirty-MAJESTY"
+if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+    KERNEL_LOCALVERSION="-A146PXXULEZJ3-MAJESTY"
+else
+    KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-dirty-MAJESTY"
+fi
 
 log "Kernel source commit: $KERNEL_COMMIT"
 log "Kernel source status: ${KERNEL_DIRTY:-clean}"
@@ -159,15 +159,19 @@ log "Kernel release suffix: $KERNEL_LOCALVERSION"
 # Toolchain
 # ---------------------------------------------------------
 
-if [ -n "$CLANG_DIR" ]; then
-    [ -x "$CLANG_DIR/bin/clang" ] || die "No clang found in $CLANG_DIR/bin"
-    export PATH="$CLANG_DIR/bin:$PATH"
+if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
+    if [ -n "$CLANG_DIR" ]; then
+        [ -x "$CLANG_DIR/bin/clang" ] || die "No clang found in $CLANG_DIR/bin"
+        export PATH="$CLANG_DIR/bin:$PATH"
+    fi
+
+    command -v clang >/dev/null || die "clang not found"
+    command -v ld.lld >/dev/null || die "ld.lld not found"
+
+    log "Toolchain: $(clang --version | head -1)"
+else
+    log "Toolchain: Samsung KLEAF-managed"
 fi
-
-command -v clang >/dev/null || die "clang not found"
-command -v ld.lld >/dev/null || die "ld.lld not found"
-
-log "Toolchain: $(clang --version | head -1)"
 log "Root flavor: KSU=$KSU MODE=$KSU_MODE"
 
 # ---------------------------------------------------------
@@ -277,7 +281,14 @@ restore_hooks() {
 }
 
 remove_builtin() {
-    rm -f "$KERNEL_DIR/drivers/kernelsu"
+    local integration="$KERNEL_DIR/drivers/kernelsu"
+    if [ -L "$integration" ]; then
+        rm -f "$integration"
+    elif [ -f "$integration/.majesty-kernelsu-copy" ]; then
+        rm -rf "$integration"
+    elif [ -e "$integration" ]; then
+        die "Refusing to replace existing $integration"
+    fi
     restore_hooks
 }
 
@@ -287,8 +298,18 @@ setup_builtin() {
 
     remove_builtin
 
-    ln -sfn "../$KSU_DIRNAME/kernel" \
-        "$KERNEL_DIR/drivers/kernelsu"
+    if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+        if [[ "$KSU" == "bakasu" ]]; then
+            KSU_KERNEL_RELATIVE="$(realpath --relative-to="$KERNEL_DIR/drivers" "$KSU_SRC/kernel")"
+            ln -sfn "$KSU_KERNEL_RELATIVE" "$KERNEL_DIR/drivers/kernelsu"
+        else
+            cp -a "$KSU_SRC/kernel" "$KERNEL_DIR/drivers/kernelsu"
+            : > "$KERNEL_DIR/drivers/kernelsu/.majesty-kernelsu-copy"
+        fi
+    else
+        KSU_KERNEL_RELATIVE="$(realpath --relative-to="$KERNEL_DIR/drivers" "$KSU_SRC/kernel")"
+        ln -sfn "$KSU_KERNEL_RELATIVE" "$KERNEL_DIR/drivers/kernelsu"
+    fi
 
     trap restore_hooks EXIT
 
@@ -299,6 +320,33 @@ setup_builtin() {
     grep -q 'drivers/kernelsu/Kconfig' "$KERNEL_DIR/drivers/Kconfig" || \
         sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' \
         "$KERNEL_DIR/drivers/Kconfig"
+}
+
+add_kleaf_manager_include_paths() {
+    [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "bakasu" && "$KSU" != "none" ]] || return 0
+
+    local kbuild="$KERNEL_DIR/drivers/kernelsu/Kbuild"
+    [[ -f "$kbuild" ]] || die "Root manager Kbuild is missing: $kbuild"
+
+    local include_root
+    for include_root in \
+        "$KSU_DIRNAME" \
+        "$KSU_DIRNAME/kernel" \
+        "$KSU_DIRNAME/kernel/include" \
+        "$KSU_DIRNAME/include"; do
+        local include_line="subdir-ccflags-y += -I\$(srctree)/$include_root"
+        if ! grep -Fq "$include_line" "$kbuild"; then
+            printf '\n%s\n' "$include_line" >> "$kbuild"
+        fi
+    done
+
+    if grep -q '^KSU_RUNNER_CFLAGS[[:space:]]*:=' "$kbuild"; then
+        # Embedded preinit runners use a separate compiler command.
+        local runner_include_line="KSU_RUNNER_CFLAGS += -I\$(srctree)/$KSU_DIRNAME"
+        if ! grep -Fq "$runner_include_line" "$kbuild"; then
+            printf '\n%s\n' "$runner_include_line" >> "$kbuild"
+        fi
+    fi
 }
 
 # ---------------------------------------------------------
@@ -377,7 +425,11 @@ case "$KSU" in
         ;;
 
     finasu)
-        KSU_SRC="$ROOT/$FINASU_DIRNAME"
+        if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
+        else
+            KSU_SRC="$ROOT/$KSU_DIRNAME"
+        fi
 
         resolve_source \
             "$KSU_SRC" \
@@ -453,12 +505,40 @@ case "$KSU" in
     bakasu)
         KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 
-        resolve_source \
-            "$KSU_SRC" \
-            "$BAKASU_REPO" \
-            "$BAKASU_REF" \
-            "$BAKASU_BRANCH" \
-            branch
+        if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            if [[ -e "$KSU_SRC" ]]; then
+                [[ -f "$KSU_SRC/.git" ]] || \
+                    die "BakaSU source exists but is not a Git submodule: $KSU_SRC"
+                KERNEL_REPOSITORY_ROOT="$(git -C "$KERNEL_DIR" rev-parse --show-toplevel)"
+                [[ "$(git -C "$KSU_SRC" rev-parse --show-superproject-working-tree)" == "$KERNEL_REPOSITORY_ROOT" ]] || \
+                    die "BakaSU source is not registered as a submodule of $KERNEL_DIR"
+            else
+                git -C "$KERNEL_DIR" submodule add \
+                    --branch "$BAKASU_BRANCH" "$BAKASU_REPO" "$KSU_DIRNAME"
+            fi
+
+            git -C "$KSU_SRC" remote set-url origin "$BAKASU_REPO"
+            git -C "$KSU_SRC" fetch --quiet --force --tags origin
+            git -C "$KSU_SRC" fetch --quiet --force origin \
+                "+refs/heads/$BAKASU_BRANCH:refs/remotes/origin/$BAKASU_BRANCH"
+
+            if [[ -n "$BAKASU_REF" ]]; then
+                git -C "$KSU_SRC" checkout --quiet "$BAKASU_REF"
+            else
+                git -C "$KSU_SRC" checkout --quiet -B "$BAKASU_BRANCH" \
+                    "refs/remotes/origin/$BAKASU_BRANCH"
+            fi
+
+            log "BakaSU submodule version: $(git -C "$KSU_SRC" describe --tags --always)"
+            log "BakaSU submodule commit: $(git -C "$KSU_SRC" rev-parse HEAD)"
+        else
+            resolve_source \
+                "$KSU_SRC" \
+                "$BAKASU_REPO" \
+                "$BAKASU_REF" \
+                "$BAKASU_BRANCH" \
+                branch
+        fi
 
         setup_builtin
         ;;
@@ -468,6 +548,42 @@ case "$KSU" in
         ;;
     
     esac
+
+if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
+    APP_PROFILE_HEADER=""
+    for candidate in \
+        "$KSU_SRC/uapi/app_profile.h" \
+        "$KSU_SRC/include/uapi/app_profile.h" \
+        "$KSU_SRC/kernel/uapi/app_profile.h" \
+        "$KSU_SRC/kernel/include/uapi/app_profile.h"; do
+        if [[ -f "$candidate" ]]; then
+            APP_PROFILE_HEADER="$candidate"
+            break
+        fi
+    done
+    [[ -n "$APP_PROFILE_HEADER" ]] || \
+        die "Selected manager's app_profile UAPI header is missing from its source tree"
+    log "Manager app_profile UAPI source: $APP_PROFILE_HEADER"
+fi
+
+if [[ "$KERNEL_SOURCE" == "6.6.127" &&
+      "$KSU" != "bakasu" &&
+      -L "$KERNEL_DIR/drivers/kernelsu" ]]; then
+    KSU_KERNEL_SOURCE="$(realpath "$KERNEL_DIR/drivers/kernelsu")"
+    rm "$KERNEL_DIR/drivers/kernelsu"
+    cp -a "$KSU_KERNEL_SOURCE" "$KERNEL_DIR/drivers/kernelsu"
+    : > "$KERNEL_DIR/drivers/kernelsu/.majesty-kernelsu-copy"
+fi
+
+add_kleaf_manager_include_paths
+
+if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" == "bakasu" ]]; then
+    [[ -L "$KERNEL_DIR/drivers/kernelsu" ]] || \
+        die "BakaSU KLEAF integration must remain a symlink to its submodule"
+    [[ -f "$KSU_SRC/kernel/Kbuild" ]] || \
+        die "BakaSU submodule kernel Kbuild is missing"
+fi
+
 # ---------------------------------------------------------
 # SUSFS preparation
 # ---------------------------------------------------------
@@ -508,10 +624,10 @@ if [ "${DROIDSPACES_ENABLED:-false}" = "true" ]; then
 
     DROIDSPACES_PATCH="$ROOT/scripts/patches/droidspaces-fix-sysvipc-kabi.patch"
 
-    git -C "$ROOT" apply --unidiff-zero --check --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
-        die "Droidspaces SYSVIPC ABI patch does not apply cleanly to kernel-6.6"
+    git -C "$KERNEL_DIR" apply --unidiff-zero --check --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
+        die "Droidspaces SYSVIPC ABI patch does not apply cleanly to $KERNEL_SOURCE"
 
-    git -C "$ROOT" apply --unidiff-zero --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
+    git -C "$KERNEL_DIR" apply --unidiff-zero --directory=kernel-6.6 "$DROIDSPACES_PATCH" ||
         die "Could not apply Droidspaces SYSVIPC ABI patch"
 
     grep -q 'ANDROID_KABI_USE(6, struct sysv_sem sysvsem)' \
@@ -549,6 +665,12 @@ if [ "${NOMOUNT_ENABLED:-false}" = "true" ]; then
         die "NoMount setup did not create the fs/nomount symlink"
     grep -q 'config NOMOUNT' "$KERNEL_DIR/fs/nomount/Kconfig" ||
         die "NoMount CONFIG_NOMOUNT definition was not found"
+
+    if [[ "$KERNEL_SOURCE" == "6.6.127" && -L "$KERNEL_DIR/fs/nomount" ]]; then
+        NOMOUNT_SOURCE="$(realpath "$KERNEL_DIR/fs/nomount")"
+        rm "$KERNEL_DIR/fs/nomount"
+        cp -a "$NOMOUNT_SOURCE" "$KERNEL_DIR/fs/nomount"
+    fi
 
     log "NoMount integration source verified"
 fi
@@ -654,11 +776,29 @@ done
 
 log "Generating kernel configuration"
 
-KCONFIG_CONFIG="$BUILD_OBJ/.config" \
-    "$KERNEL_DIR/scripts/kconfig/merge_config.sh" \
-    -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
+if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+    KLEAF_OVERLAY_NAME="majesty-workflow.config"
+    KLEAF_OVERLAY="$DM_DIR/kernel/configs/$KLEAF_OVERLAY_NAME"
+    : > "$KLEAF_OVERLAY"
 
-make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+    for fragment in "${FRAGMENTS[@]:5}"; do
+        cat "$fragment" >> "$KLEAF_OVERLAY"
+        printf '\n' >> "$KLEAF_OVERLAY"
+    done
+    printf 'CONFIG_LOCALVERSION="%s"\n' "$KERNEL_LOCALVERSION" >> "$KLEAF_OVERLAY"
+
+    KLEAF_OVERLAY_NAME="$KLEAF_OVERLAY_NAME" \
+        CONFIG_ONLY=1 \
+        bash "$ROOT/scripts/build_samsung_kleaf.sh" \
+            "$SAMSUNG_SOURCE_DIR" "$BUILD_OBJ" "$DIST"
+    cp "$DIST/kernel.config" "$BUILD_OBJ/.config"
+else
+    KCONFIG_CONFIG="$BUILD_OBJ/.config" \
+        "$KERNEL_DIR/scripts/kconfig/merge_config.sh" \
+        -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
+
+    make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+fi
 
 # ---------------------------------------------------------
 # Configuration verification
@@ -767,21 +907,39 @@ fi
 # Kernel build
 # ---------------------------------------------------------
 
-log "Building Image with $JOBS jobs"
+if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
+    log "Building Image with $JOBS jobs"
 
-make "${MAKE_ARGS[@]}" Image Image.gz
+    make "${MAKE_ARGS[@]}" Image Image.gz
 
-cp "$BUILD_OBJ/arch/arm64/boot/Image" "$DIST/"
-cp "$BUILD_OBJ/arch/arm64/boot/Image.gz" "$DIST/"
-cp "$BUILD_OBJ/.config" "$DIST/kernel.config"
-cp "$BUILD_OBJ/System.map" "$DIST/"
+    cp "$BUILD_OBJ/arch/arm64/boot/Image" "$DIST/"
+    cp "$BUILD_OBJ/arch/arm64/boot/Image.gz" "$DIST/"
+    cp "$BUILD_OBJ/.config" "$DIST/kernel.config"
+    cp "$BUILD_OBJ/System.map" "$DIST/"
 
-if command -v lz4 >/dev/null; then
-    lz4 -f -l -12 --favor-decSpeed \
-        "$DIST/Image" "$DIST/Image.lz4" >/dev/null
+    if command -v lz4 >/dev/null; then
+        lz4 -f -l -12 --favor-decSpeed \
+            "$DIST/Image" "$DIST/Image.lz4" >/dev/null
+    fi
+else
+    KLEAF_KSU_SRC=""
+    if [[ "$KERNEL_SOURCE" == "6.6.127" &&
+          ( "$KSU" == "kazesu" || "$KSU" == "bakasu" ) ]]; then
+        KLEAF_KSU_SRC="$KSU_SRC/kernel"
+    fi
+
+    KLEAF_OVERLAY_NAME="majesty-workflow.config" \
+        KLEAF_KSU_SRC="$KLEAF_KSU_SRC" \
+        CONFIG_ONLY=0 \
+        bash "$ROOT/scripts/build_samsung_kleaf.sh" \
+            "$SAMSUNG_SOURCE_DIR" "$BUILD_OBJ" "$DIST"
 fi
 
-RELEASE="$(cat "$BUILD_OBJ/include/config/kernel.release")"
+if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
+    RELEASE="$(cat "$BUILD_OBJ/include/config/kernel.release")"
+else
+    RELEASE="$(cat "$DIST/kernel.release")"
+fi
 echo "$RELEASE" > "$DIST/kernel.release"
 
 # ---------------------------------------------------------
@@ -806,8 +964,9 @@ if [ "${GENERATE_MANIFEST:-1}" = "1" ]; then
         echo "Platform: MT6833"
         echo "Android target: 15"
         echo "Kernel target: 6.6"
-        echo "Kernel version metadata: $KERNEL_VERSION"
-        echo "Kernel source version before metadata override: $KERNEL_SOURCE_VERSION"
+        echo "Kernel source selection: $KERNEL_SOURCE"
+        echo "Kernel version: $KERNEL_VERSION"
+        echo "Kernel source version: $KERNEL_SOURCE_VERSION"
         echo "Root flavor: $KSU"
         echo "Root version: $KSU_VERSION"
 

@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+SOURCE_ROOT="$TMP_DIR/samsung-source"
+BUILD_OBJ="$TMP_DIR/build-obj"
+DIST="$TMP_DIR/dist"
+OVERLAY_DIR="$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/configs"
+mkdir -p \
+    "$OVERLAY_DIR" \
+    "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/scripts" \
+    "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/kleaf" \
+    "$SOURCE_ROOT/kernel/tools"
+printf '# test overlay\n' > "$OVERLAY_DIR/majesty-workflow.config"
+
+cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/scripts/gen_build_config.py" <<'PY'
+from pathlib import Path
+
+output = Path("../out/target/product/a14xm/obj/KERNEL_OBJ/build.config")
+output.parent.mkdir(parents=True, exist_ok=True)
+output.write_text(
+    'if [ "x${GKI_BUILD_CONFIG}" == "x" ]; then\n'
+    '  GKI_CHECK=unset\n'
+    'fi\n'
+)
+PY
+
+cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/kleaf/_setup_env.sh" <<'SH'
+KERNEL_VERSION_NUM=6.6
+ROOT_DIR="$FAKE_SOURCE_ROOT/kernel"
+source "$ROOT_DIR/$BUILD_CONFIG"
+[[ "$GKI_CHECK" == "unset" ]]
+SH
+
+cat > "$SOURCE_ROOT/kernel/tools/bazel" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+for arg in "$@"; do
+    if [[ "$arg" == "cquery" ]]; then
+        mkdir -p "$FAKE_SOURCE_ROOT/kernel/bazel-out/test"
+        printf 'test config\n' > "$FAKE_SOURCE_ROOT/kernel/bazel-out/test/.config"
+        echo "bazel-out/test"
+        exit 0
+    fi
+done
+SH
+chmod +x "$SOURCE_ROOT/kernel/tools/bazel"
+
+cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/build.sh" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+OUT="$FAKE_SOURCE_ROOT/out/target/product/a14xm/obj/KLEAF_OBJ"
+mkdir -p "$OUT/dist" "$OUT/kernel/include/config"
+printf 'test config\n' > "$OUT/dist/.config"
+printf 'kernel image\n' > "$OUT/dist/Image"
+printf '6.6.127-test\n' > "$OUT/kernel/include/config/kernel.release"
+SH
+chmod +x "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/build.sh"
+
+export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
+KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
+    bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+grep -q '^test config$' "$BUILD_OBJ/.config"
+
+MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
+mkdir -p "$(dirname "$MGK_RULES")"
+cat > "$MGK_RULES" <<'BZL'
+kernel_build(
+    name = "{}_kernel_aarch64.{}".format(name, build),
+    make_goals = [
+                ],
+)
+kernel_build(
+    name = "{}.{}".format(name, build),
+    make_goals = [
+                ],
+)
+BZL
+mkdir -p "$SOURCE_ROOT/kernel/KernelSU/kernel"
+KLEAF_OVERLAY_NAME=majesty-workflow.config \
+    KLEAF_KSU_SRC="$SOURCE_ROOT/kernel/KernelSU/kernel" \
+    CONFIG_ONLY=1 \
+    bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+[[ "$(grep -Fc "KSU_SRC=$SOURCE_ROOT/kernel/KernelSU/kernel" "$MGK_RULES")" == 2 ]]
+! grep -q 'KCFLAGS' "$MGK_RULES"
+
+KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
+    bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+grep -q '^kernel image$' "$DIST/Image"
+grep -q '^6.6.127-test$' "$DIST/kernel.release"
+grep -q '^test config$' "$DIST/kernel.config"
+
+echo "Samsung KLEAF output normalization passed"

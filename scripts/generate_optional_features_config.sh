@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KERNEL_DIR="$ROOT/kernel-6.6"
-DM_DIR="$ROOT/kernel/kernel_device_modules-6.6"
+KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel-6.6}"
+DM_DIR="${DM_DIR:-$ROOT/kernel/kernel_device_modules-6.6}"
 OUTPUT="${1:?Usage: $0 <output-config-fragment>}"
 
 LTO_MODE="${LTO_MODE:-default}"
@@ -18,6 +18,7 @@ FEATURE_ZRAM_WRITEBACK="${FEATURE_ZRAM_WRITEBACK:-true}"
 FEATURE_IPV6_NAT_IPSET="${FEATURE_IPV6_NAT_IPSET:-false}"
 FEATURE_TTL="${FEATURE_TTL:-false}"
 KSU="${KSU:-next}"
+KERNEL_SOURCE="${KERNEL_SOURCE:-6.6.89}"
 
 die() {
     printf 'ERROR: %s\n' "$*" >&2
@@ -125,7 +126,11 @@ if [[ "$DEBUGGING_PROFILE" == "expanded" ]]; then
 fi
 
 if [[ "$FEATURE_ZRAM_WRITEBACK" == "true" ]]; then
-    set_symbol ZRAM y
+    if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+        set_symbol ZRAM m
+    else
+        set_symbol ZRAM y
+    fi
     set_symbol ZRAM_WRITEBACK y
 else
     set_symbol ZRAM m

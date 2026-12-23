@@ -4,6 +4,13 @@ name: Build kernel / KernelSU
 on:
   workflow_dispatch:
     inputs:
+      kernel_source:
+        description: "Select the kernel source and matching build system"
+        type: choice
+        options: ["6.6.89", "6.6.127"]
+        default: "6.6.89"
+        required: true
+
       ksu:
         description: "Select root flavor"
         type: choice
@@ -132,7 +139,7 @@ env:
 
 jobs:
   build:
-    name: Build ${{ matrix.ksu }}
+    name: Build ${{ inputs.kernel_source || '6.6.89' }} / ${{ matrix.ksu }}
 
     strategy:
       fail-fast: false
@@ -161,23 +168,170 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev lz4 cpio dwarves \
-            python3 git curl zip unzip kmod binutils-aarch64-linux-gnu
+            python3 git curl zip unzip kmod binutils-aarch64-linux-gnu openjdk-17-jdk
 
       - name: Cache AOSP Clang
         id: clang-cache
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.kernel_source == '6.6.89' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/clang
           key: clang-${{ env.CLANG_VERSION }}-${{ env.CLANG_REF }}
 
       - name: Download AOSP Clang
-        if: steps.clang-cache.outputs.cache-hit != 'true'
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.kernel_source == '6.6.89') && steps.clang-cache.outputs.cache-hit != 'true' }}
         run: |
           mkdir -p ~/clang
           curl -fL --retry 5 --retry-delay 10 -o clang.tgz \
             "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
           tar xzf clang.tgz -C ~/clang
           rm clang.tgz
+
+      - name: Clone Samsung 6.6.127 source
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.kernel_source == '6.6.127' }}
+        run: |
+          set -euo pipefail
+          git clone --depth=1 \
+            https://github.com/MAJESTY-alt/samsung_a146u_kernel_source.git \
+            out/samsung_a146u_kernel_source
+          test -s out/samsung_a146u_kernel_source/kernel-6.6/Makefile
+          grep -q '^SUBLEVEL = 127$' out/samsung_a146u_kernel_source/kernel-6.6/Makefile
+          test -f out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6/build.sh
+          test -f out/samsung_a146u_kernel_source/kernel/WORKSPACE
+
+      - name: Prepare native Samsung KLEAF tools
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.kernel_source == '6.6.127' }}
+        run: |
+          set -euo pipefail
+
+          SOURCE_ROOT="$GITHUB_WORKSPACE/out/samsung_a146u_kernel_source"
+          KERNEL_ROOT="$SOURCE_ROOT/kernel"
+
+          fetch_project() {
+            local path="$1"
+            local url="$2"
+            local revision="$3"
+
+            mkdir -p "$path"
+            git -C "$path" init
+            git -C "$path" remote add origin "$url"
+            git -C "$path" fetch --depth=1 origin "$revision"
+            git -C "$path" checkout --detach FETCH_HEAD
+          }
+
+          # This Kleaf source directly labels build-tools files; use the
+          # Android 15 release snapshot with compatible file visibility.
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/build-tools" \
+            https://android.googlesource.com/platform/prebuilts/build-tools \
+            d91d878ca61f179f08161888beab574aa38bcddd
+          # Samsung's hermetic-tools rule also depends on exported file labels
+          # from the pre-migration kernel build-tools package.
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
+            https://android.googlesource.com/kernel/prebuilts/build-tools \
+            2d1afffbc5cb8b2f288fece6cfe8f770f0c8914d
+          # Keep Kleaf metadata aligned with the Android 15 compiler archive.
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
+            921f6da692b1ffc96a0daa7e741373f0089d40b0
+          CLANG_PACKAGE="$KERNEL_ROOT/prebuilts/clang/host/linux-x86/clang-${CLANG_VERSION}"
+          mkdir -p "$CLANG_PACKAGE"
+          curl -fL --retry 5 --retry-delay 10 \
+            -o "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz" \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
+          tar xzf "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz" -C "$CLANG_PACKAGE"
+          rm "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz"
+          test -x "$CLANG_PACKAGE/bin/llvm-strings"
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/jdk/jdk11" \
+            https://android.googlesource.com/platform/prebuilts/jdk/jdk11 \
+            559b6c1784e6f579a2212eed78bd053474005fe1
+
+          # Samsung's source snapshot omits the local projects required by its
+          # Android 15/6.6 legacy WORKSPACE.
+          fetch_project \
+            "$SOURCE_ROOT/build/bazel_common_rules" \
+            https://android.googlesource.com/platform/build/bazel_common_rules \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/ndk-r26" \
+            https://android.googlesource.com/toolchain/prebuilts/ndk/r26 \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/clang-tools" \
+            https://android.googlesource.com/platform/prebuilts/clang-tools \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/rust" \
+            https://android.googlesource.com/platform/prebuilts/rust \
+            main-kernel-build-2024
+          # Match the Android 15 Clang metadata's exported GCC labels.
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8" \
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8 \
+            aea623839d924ad9457443695cc0db1bb898f002
+          # This Kleaf platform package is missing from Samsung's snapshot,
+          # but the pinned clang toolchain requires its libc constraints.
+          fetch_project \
+            "$GITHUB_WORKSPACE/out/kleaf-kernel-build" \
+            https://android.googlesource.com/kernel/build \
+            9ba1a0330fcf4b05096379b4578a9b5c9e52a06a
+          install -D \
+            "$GITHUB_WORKSPACE/out/kleaf-kernel-build/kleaf/platforms/libc/BUILD.bazel" \
+            "$KERNEL_ROOT/build/kernel/kleaf/platforms/libc/BUILD.bazel"
+          fetch_project \
+            "$SOURCE_ROOT/external/bazel-skylib" \
+            https://android.googlesource.com/platform/external/bazel-skylib \
+            2e592d3431c684627439f6a7187b7f8b6e10d673
+          fetch_project \
+            "$SOURCE_ROOT/external/bazelbuild-rules_license" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_license \
+            f578df4fd057ffe2023728444759535685631548
+          # Match Android 15's legacy WORKSPACE-compatible rules_python.
+          fetch_project \
+            "$SOURCE_ROOT/external/bazelbuild-rules_python" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_python \
+            3ce389b00f1fcc8543501959403df8e761093465
+          fetch_project \
+            "$SOURCE_ROOT/external/bazelbuild-rules_rust" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_rust \
+            829e53ea17768f68c7cc8a6b7574ff151e0d9b45
+          fetch_project \
+            "$SOURCE_ROOT/external/bazelbuild-rules_cc" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_cc \
+            main-kernel-build-2024
+          fetch_project \
+            "$SOURCE_ROOT/external/bazelbuild-rules_pkg" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_pkg \
+            main-kernel-build-2024
+          fetch_project \
+            "$SOURCE_ROOT/external/python/absl-py" \
+            https://android.googlesource.com/platform/external/python/absl-py \
+            main-kernel-build-2024
+          fetch_project \
+            "$SOURCE_ROOT/external/libcap" \
+            https://android.googlesource.com/platform/external/libcap \
+            main-kernel-build-2024
+          fetch_project \
+            "$SOURCE_ROOT/external/libcap-ng" \
+            https://android.googlesource.com/platform/external/libcap-ng \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/zopfli" \
+            https://android.googlesource.com/platform/external/zopfli \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/pigz" \
+            https://android.googlesource.com/platform/external/pigz \
+            main-kernel-build-2024
+
+          test -x "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
+          test -x "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
+          test -f "$KERNEL_ROOT/prebuilts/clang/host/linux-x86/kleaf/clang_toolchain_repository.bzl"
+          "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3" --version
+          "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel" --version
 
       - name: Download and inspect SUSFS patch
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
@@ -251,15 +405,21 @@ jobs:
           bash -n scripts/resolve_manager_version.sh
           bash -n scripts/generate_optional_features_config.sh
           bash -n scripts/verify_optional_features_config.sh
+          bash -n scripts/build_samsung_kleaf.sh
+          bash -n scripts/tests/test_samsung_kleaf_outputs.sh
           bash -n scripts/tests/test_optional_features.sh
           bash -n scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_optional_features.sh
           bash scripts/tests/test_droidspaces_patch.sh
+          bash scripts/tests/test_samsung_kleaf_outputs.sh
 
       - name: Validate and generate optional feature configuration
         shell: bash
         env:
           KSU: ${{ matrix.ksu }}
+          KERNEL_SOURCE: ${{ inputs.kernel_source || '6.6.89' }}
+          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
+          DM_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6', github.workspace) || format('{0}/kernel/kernel_device_modules-6.6', github.workspace) }}
           LTO_MODE: ${{ inputs.lto_mode && 'thin' || 'default' }}
           MEMORY_PROFILE: ${{ inputs.memory_profile && 'expanded' || 'default' }}
           STORAGE_PROFILE: ${{ inputs.storage_profile && 'expanded' || 'default' }}
@@ -277,11 +437,15 @@ jobs:
       
       - name: Build kernel
         env:
+          KERNEL_SOURCE: ${{ inputs.kernel_source || '6.6.89' }}
+          SAMSUNG_SOURCE_DIR: ${{ github.workspace }}/out/samsung_a146u_kernel_source
+          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
+          DM_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6', github.workspace) || format('{0}/kernel/kernel_device_modules-6.6', github.workspace) }}
           KSU_REF: ${{ inputs.ksu_ref }}
           FINASU_REF: ${{ inputs.finasu_ref }}
           KAZESU_REF: ${{ inputs.kazesu_ref }}
           BAKASU_REF: ${{ inputs.bakasu_ref }}
-          KERNEL_VERSION: "6.6.127"
+          KERNEL_VERSION: ${{ inputs.kernel_source == '6.6.127' && '6.6.127' || '6.6.89' }}
           SKIP_SUSFS: ${{ github.event_name == 'workflow_dispatch' && !inputs.susfs && '1' || '0' }}
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
@@ -303,15 +467,20 @@ jobs:
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
           set -euo pipefail
+          mkdir -p out/logs
 
           [ -n "$KSU_REF" ] || unset KSU_REF
           [ -n "$FINASU_REF" ] || unset FINASU_REF
           [ -n "$KAZESU_REF" ] || unset KAZESU_REF
           [ -n "$BAKASU_REF" ] || unset BAKASU_REF
           
-          export CLANG_DIR="$HOME/clang"
+          if [ "$KERNEL_SOURCE" = "6.6.89" ]; then
+            export CLANG_DIR="$HOME/clang"
+          else
+            unset CLANG_DIR
+          fi
 
-          ./scripts/build_ksu.sh
+          ./scripts/build_ksu.sh 2>&1 | tee out/logs/build.log
 
           if [ "$CONFIG_ONLY" = "1" ]; then
             test -s out/dist/kernel.config
@@ -341,6 +510,7 @@ jobs:
         if: ${{ inputs.config_only }}
         shell: bash
         env:
+          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
           SUSFS_ENABLED: ${{ inputs.susfs && contains(fromJSON('["next","finasu","sukisu","bakasu"]'), matrix.ksu) && '1' || '0' }}
         run: |
           set -euo pipefail
@@ -348,18 +518,24 @@ jobs:
             out/dist/kernel.config "$KSU" "$SUSFS_ENABLED"
 
       - name: Upload configuration-only output
-        if: ${{ inputs.config_only }}
+        if: ${{ always() && inputs.config_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: SM-A146P-${{ matrix.ksu }}-CONFIG
-          path: out/dist/kernel.config
-          if-no-files-found: error
+          path: |
+            out/dist/kernel.config
+            out/obj/.config
+            out/logs/build.log
+            out/samsung_a146u_kernel_source/out/target/product/a14xm/obj/KERNEL_OBJ/build.config*
+            out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6/kernel/configs/majesty-workflow.config
+          if-no-files-found: warn
           compression-level: 0
 
       - name: Resolve root manager version and filename
         if: ${{ !inputs.config_only }}
         shell: bash
         env:
+          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
         run: |
           set -euo pipefail

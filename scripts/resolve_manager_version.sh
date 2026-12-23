@@ -4,26 +4,28 @@ set -euo pipefail
 ROOT="${1:-.}"
 FLAVOR="${2:-next}"
 ROOT="$(cd "$ROOT" && pwd)"
+KERNEL_DIR="${KERNEL_DIR:-$ROOT/kernel-6.6}"
 
 case "$FLAVOR" in
     next)
-        SOURCE="$ROOT/kernel-6.6/KernelSU-Next"
+        SOURCE="$KERNEL_DIR/KernelSU-Next"
         LABEL="KSUN"
         ;;
     sukisu)
-        SOURCE="$ROOT/kernel-6.6/SukiSU-Nova"
+        SOURCE="$KERNEL_DIR/SukiSU-Nova"
         LABEL="SUKISU"
         ;;
     finasu)
-        SOURCE="$ROOT/FinaSU"
+        SOURCE="${KERNEL_DIR:-$ROOT/kernel-6.6}/FinaSU"
+        [[ -d "$SOURCE" ]] || SOURCE="$ROOT/FinaSU"
         LABEL="FINASU"
         ;;
     kazesu)
-        SOURCE="$ROOT/kernel-6.6/KernelSU"
+        SOURCE="$KERNEL_DIR/KernelSU"
         LABEL="KAZESU"
         ;;    
     bakasu)
-        SOURCE="$ROOT/kernel-6.6/BakaSU"
+        SOURCE="$KERNEL_DIR/BakaSU"
         LABEL="BAKASU"
         ;;    
      none)
@@ -39,7 +41,7 @@ case "$FLAVOR" in
         ;;
 esac
 
-[[ -d "$SOURCE/.git" ]] || {
+git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
     echo "ERROR: Source not found: $SOURCE" >&2
     exit 1
 }
