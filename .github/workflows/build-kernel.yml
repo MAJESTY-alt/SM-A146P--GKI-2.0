@@ -204,7 +204,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          KERNEL_ROOT="$GITHUB_WORKSPACE/out/samsung_a146u_kernel_source/kernel"
+          SOURCE_ROOT="$GITHUB_WORKSPACE/out/samsung_a146u_kernel_source"
+          KERNEL_ROOT="$SOURCE_ROOT/kernel"
 
           fetch_project() {
             local path="$1"
@@ -238,7 +239,7 @@ jobs:
           # Samsung's source snapshot omits the local projects required by its
           # Android 15/6.6 legacy WORKSPACE.
           fetch_project \
-            "$KERNEL_ROOT/build/bazel_common_rules" \
+            "$SOURCE_ROOT/build/bazel_common_rules" \
             https://android.googlesource.com/platform/build/bazel_common_rules \
             main-kernel-build-2024
           fetch_project \
