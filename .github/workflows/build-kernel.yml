@@ -267,10 +267,11 @@ jobs:
             "$KERNEL_ROOT/prebuilts/rust" \
             https://android.googlesource.com/platform/prebuilts/rust \
             main-kernel-build-2024
+          # Match the Android 15 Clang metadata's exported GCC labels.
           fetch_project \
             "$KERNEL_ROOT/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8" \
-            https://git.codelinaro.org/clo/la/kernelplatform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8 \
-            dd099b5d68822602228e2af66693e61e7b54e0a9
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/host/x86_64-linux-glibc2.17-4.8 \
+            aea623839d924ad9457443695cc0db1bb898f002
           # This Kleaf platform package is missing from Samsung's snapshot,
           # but the pinned clang toolchain requires its libc constraints.
           fetch_project \
