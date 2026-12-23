@@ -16,7 +16,8 @@ case "$FLAVOR" in
         LABEL="SUKISU"
         ;;
     finasu)
-        SOURCE="$ROOT/FinaSU"
+        SOURCE="${KERNEL_DIR:-$ROOT/kernel-6.6}/FinaSU"
+        [[ -d "$SOURCE" ]] || SOURCE="$ROOT/FinaSU"
         LABEL="FINASU"
         ;;
     kazesu)
@@ -40,7 +41,7 @@ case "$FLAVOR" in
         ;;
 esac
 
-[[ -d "$SOURCE/.git" ]] || {
+git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
     echo "ERROR: Source not found: $SOURCE" >&2
     exit 1
 }

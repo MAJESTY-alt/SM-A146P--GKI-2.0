@@ -27,6 +27,45 @@ die() {
 [[ -f "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/scripts/gen_build_config.py" ]] ||
     die "Samsung KLEAF build-config generator is missing"
 
+if [[ -n "${KLEAF_KSU_SRC:-}" ]]; then
+    MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
+    [[ -f "$MGK_RULES" ]] || die "Samsung KLEAF module rules are missing: $MGK_RULES"
+
+    python3 - "$MGK_RULES" "$KLEAF_KSU_SRC" <<'PY'
+import pathlib
+import sys
+
+rules = pathlib.Path(sys.argv[1])
+ksu_src = pathlib.Path(sys.argv[2]).resolve()
+text = rules.read_text()
+markers = (
+    'name = "{}_kernel_aarch64.{}".format(name, build),',
+    'name = "{}.{}".format(name, build),',
+)
+
+for marker in markers:
+    target = text.find(marker)
+    if target < 0:
+        raise SystemExit(f"KLEAF kernel target not found: {marker}")
+    make_goals = text.find("make_goals = [", target)
+    if make_goals < 0:
+        raise SystemExit(f"KLEAF make_goals not found after: {marker}")
+    list_end = text.find("\n                ],", make_goals)
+    if list_end < 0:
+        raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
+    goals = (
+        f'                    "KSU_SRC={ksu_src}",',
+        f'                    "KCFLAGS+=-I$(srctree)/{ksu_src.parent.name}",',
+    )
+    existing = text[make_goals:list_end]
+    missing = [goal for goal in goals if goal not in existing]
+    if missing:
+        text = text[:list_end] + "\n" + "\n".join(missing) + text[list_end:]
+
+rules.write_text(text)
+PY
+fi
+
 mkdir -p "$BUILD_OBJ" "$DIST"
 
 (

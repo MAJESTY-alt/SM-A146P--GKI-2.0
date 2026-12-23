@@ -299,8 +299,13 @@ setup_builtin() {
     remove_builtin
 
     if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
-        cp -a "$KSU_SRC/kernel" "$KERNEL_DIR/drivers/kernelsu"
-        : > "$KERNEL_DIR/drivers/kernelsu/.majesty-kernelsu-copy"
+        if [[ "$KSU" == "bakasu" ]]; then
+            KSU_KERNEL_RELATIVE="$(realpath --relative-to="$KERNEL_DIR/drivers" "$KSU_SRC/kernel")"
+            ln -sfn "$KSU_KERNEL_RELATIVE" "$KERNEL_DIR/drivers/kernelsu"
+        else
+            cp -a "$KSU_SRC/kernel" "$KERNEL_DIR/drivers/kernelsu"
+            : > "$KERNEL_DIR/drivers/kernelsu/.majesty-kernelsu-copy"
+        fi
     else
         KSU_KERNEL_RELATIVE="$(realpath --relative-to="$KERNEL_DIR/drivers" "$KSU_SRC/kernel")"
         ln -sfn "$KSU_KERNEL_RELATIVE" "$KERNEL_DIR/drivers/kernelsu"
@@ -315,6 +320,22 @@ setup_builtin() {
     grep -q 'drivers/kernelsu/Kconfig' "$KERNEL_DIR/drivers/Kconfig" || \
         sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' \
         "$KERNEL_DIR/drivers/Kconfig"
+}
+
+add_kleaf_manager_include_paths() {
+    [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "bakasu" && "$KSU" != "none" ]] || return 0
+
+    local kbuild="$KERNEL_DIR/drivers/kernelsu/Kbuild"
+    local include_line="ccflags-y += -I\$(srctree)/$KSU_DIRNAME"
+    [[ -f "$kbuild" ]] || die "Root manager Kbuild is missing: $kbuild"
+    grep -Fq "$include_line" "$kbuild" && return 0
+
+    {
+        printf '\n%s\n' "$include_line"
+        printf 'ccflags-y += -I$(srctree)/%s/kernel\n' "$KSU_DIRNAME"
+        printf 'ccflags-y += -I$(srctree)/%s/kernel/include\n' "$KSU_DIRNAME"
+        printf 'ccflags-y += -I$(srctree)/%s/include\n' "$KSU_DIRNAME"
+    } >> "$kbuild"
 }
 
 # ---------------------------------------------------------
@@ -393,7 +414,11 @@ case "$KSU" in
         ;;
 
     finasu)
-        KSU_SRC="$ROOT/$FINASU_DIRNAME"
+        if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            KSU_SRC="$KERNEL_DIR/$FINASU_DIRNAME"
+        else
+            KSU_SRC="$ROOT/$FINASU_DIRNAME"
+        fi
 
         resolve_source \
             "$KSU_SRC" \
@@ -469,12 +494,40 @@ case "$KSU" in
     bakasu)
         KSU_SRC="$KERNEL_DIR/$KSU_DIRNAME"
 
-        resolve_source \
-            "$KSU_SRC" \
-            "$BAKASU_REPO" \
-            "$BAKASU_REF" \
-            "$BAKASU_BRANCH" \
-            branch
+        if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            if [[ -e "$KSU_SRC" ]]; then
+                [[ -f "$KSU_SRC/.git" ]] || \
+                    die "BakaSU source exists but is not a Git submodule: $KSU_SRC"
+                KERNEL_REPOSITORY_ROOT="$(git -C "$KERNEL_DIR" rev-parse --show-toplevel)"
+                [[ "$(git -C "$KSU_SRC" rev-parse --show-superproject-working-tree)" == "$KERNEL_REPOSITORY_ROOT" ]] || \
+                    die "BakaSU source is not registered as a submodule of $KERNEL_DIR"
+            else
+                git -C "$KERNEL_DIR" submodule add \
+                    --branch "$BAKASU_BRANCH" "$BAKASU_REPO" "$KSU_DIRNAME"
+            fi
+
+            git -C "$KSU_SRC" remote set-url origin "$BAKASU_REPO"
+            git -C "$KSU_SRC" fetch --quiet --force --tags origin
+            git -C "$KSU_SRC" fetch --quiet --force origin \
+                "+refs/heads/$BAKASU_BRANCH:refs/remotes/origin/$BAKASU_BRANCH"
+
+            if [[ -n "$BAKASU_REF" ]]; then
+                git -C "$KSU_SRC" checkout --quiet "$BAKASU_REF"
+            else
+                git -C "$KSU_SRC" checkout --quiet -B "$BAKASU_BRANCH" \
+                    "refs/remotes/origin/$BAKASU_BRANCH"
+            fi
+
+            log "BakaSU submodule version: $(git -C "$KSU_SRC" describe --tags --always)"
+            log "BakaSU submodule commit: $(git -C "$KSU_SRC" rev-parse HEAD)"
+        else
+            resolve_source \
+                "$KSU_SRC" \
+                "$BAKASU_REPO" \
+                "$BAKASU_REF" \
+                "$BAKASU_BRANCH" \
+                branch
+        fi
 
         setup_builtin
         ;;
@@ -485,11 +538,39 @@ case "$KSU" in
     
     esac
 
-if [[ "$KERNEL_SOURCE" == "6.6.127" && -L "$KERNEL_DIR/drivers/kernelsu" ]]; then
+if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
+    APP_PROFILE_HEADER=""
+    for candidate in \
+        "$KSU_SRC/uapi/app_profile.h" \
+        "$KSU_SRC/include/uapi/app_profile.h" \
+        "$KSU_SRC/kernel/uapi/app_profile.h" \
+        "$KSU_SRC/kernel/include/uapi/app_profile.h"; do
+        if [[ -f "$candidate" ]]; then
+            APP_PROFILE_HEADER="$candidate"
+            break
+        fi
+    done
+    [[ -n "$APP_PROFILE_HEADER" ]] || \
+        die "Selected manager's app_profile UAPI header is missing from its source tree"
+    log "Manager app_profile UAPI source: $APP_PROFILE_HEADER"
+fi
+
+if [[ "$KERNEL_SOURCE" == "6.6.127" &&
+      "$KSU" != "bakasu" &&
+      -L "$KERNEL_DIR/drivers/kernelsu" ]]; then
     KSU_KERNEL_SOURCE="$(realpath "$KERNEL_DIR/drivers/kernelsu")"
     rm "$KERNEL_DIR/drivers/kernelsu"
     cp -a "$KSU_KERNEL_SOURCE" "$KERNEL_DIR/drivers/kernelsu"
     : > "$KERNEL_DIR/drivers/kernelsu/.majesty-kernelsu-copy"
+fi
+
+add_kleaf_manager_include_paths
+
+if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" == "bakasu" ]]; then
+    [[ -L "$KERNEL_DIR/drivers/kernelsu" ]] || \
+        die "BakaSU KLEAF integration must remain a symlink to its submodule"
+    [[ -f "$KSU_SRC/kernel/Kbuild" ]] || \
+        die "BakaSU submodule kernel Kbuild is missing"
 fi
 
 # ---------------------------------------------------------
@@ -830,7 +911,14 @@ if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
             "$DIST/Image" "$DIST/Image.lz4" >/dev/null
     fi
 else
+    KLEAF_KSU_SRC=""
+    if [[ "$KERNEL_SOURCE" == "6.6.127" &&
+          ( "$KSU" == "kazesu" || "$KSU" == "bakasu" ) ]]; then
+        KLEAF_KSU_SRC="$KSU_SRC/kernel"
+    fi
+
     KLEAF_OVERLAY_NAME="majesty-workflow.config" \
+        KLEAF_KSU_SRC="$KLEAF_KSU_SRC" \
         CONFIG_ONLY=0 \
         bash "$ROOT/scripts/build_samsung_kleaf.sh" \
             "$SAMSUNG_SOURCE_DIR" "$BUILD_OBJ" "$DIST"
