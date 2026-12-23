@@ -230,6 +230,73 @@ jobs:
             "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
             https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
             e010c9e1eb938c9c331d484f6234102856512459
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/jdk/jdk11" \
+            https://android.googlesource.com/platform/prebuilts/jdk/jdk11 \
+            559b6c1784e6f579a2212eed78bd053474005fe1
+
+          # Samsung's source snapshot omits the local projects required by its
+          # Android 15/6.6 legacy WORKSPACE.
+          fetch_project \
+            "$KERNEL_ROOT/build/bazel_common_rules" \
+            https://android.googlesource.com/platform/build/bazel_common_rules \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/ndk-r26" \
+            https://android.googlesource.com/toolchain/prebuilts/ndk/r26 \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/clang-tools" \
+            https://android.googlesource.com/platform/prebuilts/clang-tools \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/rust" \
+            https://android.googlesource.com/platform/prebuilts/rust \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/bazel-skylib" \
+            https://android.googlesource.com/platform/external/bazel-skylib \
+            2e592d3431c684627439f6a7187b7f8b6e10d673
+          fetch_project \
+            "$KERNEL_ROOT/external/bazelbuild-rules_license" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_license \
+            f578df4fd057ffe2023728444759535685631548
+          fetch_project \
+            "$KERNEL_ROOT/external/bazelbuild-rules_python" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_python \
+            f8bf92f8409caae3380402c1e8a673f5ff2b5862
+          fetch_project \
+            "$KERNEL_ROOT/external/bazelbuild-rules_rust" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_rust \
+            829e53ea17768f68c7cc8a6b7574ff151e0d9b45
+          fetch_project \
+            "$KERNEL_ROOT/external/bazelbuild-rules_cc" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_cc \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/bazelbuild-rules_pkg" \
+            https://android.googlesource.com/platform/external/bazelbuild-rules_pkg \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/python/absl-py" \
+            https://android.googlesource.com/platform/external/python/absl-py \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/libcap" \
+            https://android.googlesource.com/platform/external/libcap \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/libcap-ng" \
+            https://android.googlesource.com/platform/external/libcap-ng \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/zopfli" \
+            https://android.googlesource.com/platform/external/zopfli \
+            main-kernel-build-2024
+          fetch_project \
+            "$KERNEL_ROOT/external/pigz" \
+            https://android.googlesource.com/platform/external/pigz \
+            main-kernel-build-2024
 
           test -x "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
           test -x "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
