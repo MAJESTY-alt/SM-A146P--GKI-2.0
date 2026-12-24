@@ -36,12 +36,6 @@ on:
         default: true
         required: true      
 
-      zram_writeback:
-        description: "Enable ZRAM writeback"
-        type: boolean
-        default: true
-        required: true
-
       ipv6_nat_ipset:
         description: "Enable IPv6"
         type: boolean
@@ -144,7 +138,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kernel_source: ${{ fromJSON(inputs.kernel_source == 'Both' && '["6.6.89","6.6.127"]' || format('["{0}"]', inputs.kernel_source || '6.6.89')) }}
+        kernel_source: ${{ fromJSON(inputs.config_only && '["6.6.89","6.6.127"]' || inputs.kernel_source == 'Both' && '["6.6.89","6.6.127"]' || format('["{0}"]', inputs.kernel_source || '6.6.89')) }}
         ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu","bakasu"]' || inputs.ksu == 'ksun' && '["next"]' || format('["{0}"]', inputs.ksu || 'next')) }}
 
     runs-on: ubuntu-24.04
@@ -409,6 +403,7 @@ jobs:
           bash -n scripts/generate_optional_features_config.sh
           bash -n scripts/verify_optional_features_config.sh
           bash -n scripts/build_samsung_kleaf.sh
+          python3 -m py_compile scripts/compare_kernel_configs.py scripts/tests/test_config_comparison.py
           bash -n scripts/kernel_identity.sh
           bash -n scripts/resolve_anykernel_filename.sh
           bash -n scripts/tests/test_samsung_kleaf_outputs.sh
@@ -419,6 +414,7 @@ jobs:
           bash -n scripts/tests/test_optional_features.sh
           bash -n scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_optional_features.sh
+          python3 scripts/tests/test_config_comparison.py
           bash scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_samsung_kleaf_outputs.sh
           bash scripts/tests/test_kernel_identity.sh
@@ -441,7 +437,6 @@ jobs:
           FEATURE_SUSFS: ${{ github.event_name != 'workflow_dispatch' || inputs.susfs }}
           FEATURE_DROIDSPACES: ${{ inputs.droidspaces && 'true' || 'false' }}
           FEATURE_NOMOUNT: ${{ inputs.nomount && 'true' || 'false' }}
-          FEATURE_ZRAM_WRITEBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.zram_writeback }}
           FEATURE_IPV6_NAT_IPSET: ${{ inputs.ipv6_nat_ipset && 'true' || 'false' }}
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
@@ -475,7 +470,6 @@ jobs:
           FEATURE_DROIDSPACES: ${{ inputs.droidspaces && 'true' || 'false' }}
           NOMOUNT_ENABLED: ${{ inputs.nomount && 'true' || 'false' }}
           FEATURE_NOMOUNT: ${{ inputs.nomount && 'true' || 'false' }}
-          FEATURE_ZRAM_WRITEBACK: ${{ github.event_name != 'workflow_dispatch' || inputs.zram_writeback }}
           FEATURE_IPV6_NAT_IPSET: ${{ inputs.ipv6_nat_ipset && 'true' || 'false' }}
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
@@ -573,23 +567,38 @@ jobs:
             echo "Root manager: $ROOT_LABEL"
             echo "Manager version: $ROOT_VERSION"
             echo "Expected output filename: $AK3_FILENAME"
+            echo "Kconfig processing: completed, including olddefconfig"
+            for symbol in ZRAM ZSMALLOC ZRAM_WRITEBACK; do
+              printf 'CONFIG_%s=%s\n' "$symbol" \
+                "$("$KERNEL_DIR/scripts/config" --file out/dist/kernel.config --state "$symbol")"
+            done
             echo "==================================="
           } | tee out/dist/config-only-report.txt
           
-      - name: Upload configuration-only output
-        if: ${{ always() && inputs.config_only }}
+      - name: Stage final configuration-only output
+        if: ${{ inputs.config_only }}
+        env:
+          KERNEL_SOURCE: ${{ matrix.kernel_source }}
+          ROOT_MANAGER: ${{ matrix.ksu }}
+        run: |
+          set -euo pipefail
+          cmp -s out/dist/kernel.config out/obj/.config || {
+            echo "Final kernel.config differs from the Kconfig .config output" >&2
+            exit 1
+          }
+          STAGE="out/config-audit-stage/$KERNEL_SOURCE/$ROOT_MANAGER"
+          mkdir -p "$STAGE"
+          cp out/dist/kernel.config "$STAGE/kernel.config"
+          cp out/dist/config-only-report.txt "$STAGE/config-report.txt"
+
+      - name: Upload configuration-only matrix input
+        if: ${{ success() && inputs.config_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-CONFIG
-          path: |
-            out/dist/kernel.config
-            out/obj/.config
-            out/logs/build.log
-            out/dist/config-only-report.txt
-            out/samsung_a146u_kernel_source/out/target/product/a14xm/obj/KERNEL_OBJ/build.config*
-            out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6/kernel/configs/majesty-workflow.config
-          if-no-files-found: warn
-          compression-level: 0
+          name: MAJESTY-CONFIG-INPUT-${{ matrix.kernel_source }}-${{ matrix.ksu }}
+          path: out/config-audit-stage
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Resolve root manager version and filename
         if: ${{ !inputs.config_only }}
@@ -720,6 +729,42 @@ jobs:
         with:
           name: SM-A146P-${{ matrix.kernel_source }}-${{ env.ROOT_LABEL }}-BUILD-MANIFEST
           path: out/dist/build-manifest.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  config-audit:
+    name: Compare both kernel configurations
+
+    needs: build
+
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.config_only }}
+
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+
+      - name: Download configuration-only matrix inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: MAJESTY-CONFIG-INPUT-*
+          path: out/config-audit-inputs
+
+      - name: Compare final configurations and create archive
+        run: |
+          set -euo pipefail
+          python3 scripts/compare_kernel_configs.py \
+            out/config-audit-inputs out/config-audit
+          cat out/config-audit/comparison/summary.txt
+
+      - name: Upload combined configuration audit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MAJESTY-CONFIG-AUDIT
+          path: out/config-audit/MAJESTY-CONFIG-AUDIT.zip
           if-no-files-found: error
           compression-level: 0
 

@@ -5,10 +5,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORKFLOW="$ROOT/.github/workflows/build-kernel.yml"
 
 grep -Fq 'options: ["6.6.89", "6.6.127", "Both"]' "$WORKFLOW"
-grep -Fq "kernel_source: \${{ fromJSON(inputs.kernel_source == 'Both' && '[\"6.6.89\",\"6.6.127\"]'" "$WORKFLOW"
+grep -Fq "kernel_source: \${{ fromJSON(inputs.config_only && '[\"6.6.89\",\"6.6.127\"]'" "$WORKFLOW"
 grep -Fq "ksu: \${{ fromJSON(inputs.ksu == 'all' && '[\"next\",\"finasu\",\"sukisu\",\"kazesu\",\"bakasu\"]'" "$WORKFLOW"
 grep -Fq 'fail-fast: false' "$WORKFLOW"
-grep -Fq 'name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-CONFIG' "$WORKFLOW"
+grep -Fq 'name: MAJESTY-CONFIG-INPUT-${{ matrix.kernel_source }}-${{ matrix.ksu }}' "$WORKFLOW"
+grep -Fq 'pattern: MAJESTY-CONFIG-INPUT-*' "$WORKFLOW"
+grep -Fq 'name: MAJESTY-CONFIG-AUDIT' "$WORKFLOW"
+grep -Fq 'python3 scripts/compare_kernel_configs.py' "$WORKFLOW"
+grep -Fq 'set_symbol ZRAM y' "$ROOT/scripts/generate_optional_features_config.sh"
+grep -Fq 'set_symbol ZSMALLOC y' "$ROOT/scripts/generate_optional_features_config.sh"
+grep -Fq 'set_symbol ZRAM_WRITEBACK y' "$ROOT/scripts/generate_optional_features_config.sh"
+! grep -Fq 'zram_writeback:' "$WORKFLOW"
+! grep -Fq 'FEATURE_ZRAM_WRITEBACK' "$WORKFLOW"
 grep -Fq 'name: SM-A146P-${{ matrix.kernel_source }}-${{ env.ROOT_LABEL }}-BUILD-MANIFEST' "$WORKFLOW"
 grep -Fq "if: \${{ matrix.kernel_source == '6.6.127' }}" "$WORKFLOW"
 grep -Fq "if: \${{ matrix.kernel_source == '6.6.89' }}" "$WORKFLOW"
@@ -26,12 +34,10 @@ for selection in 6.6.89 6.6.127 Both; do
     esac
 
     combinations=()
-    config_names=()
     manifest_names=()
     for source in "${sources[@]}"; do
         for manager in "${managers[@]}"; do
             combinations+=("$source|$manager")
-            config_names+=("SM-A146P-$source-$manager-CONFIG")
             case "$manager" in
                 next) label=KSUN ;;
                 finasu) label=FINASU ;;
@@ -49,7 +55,6 @@ for selection in 6.6.89 6.6.127 Both; do
         [[ "${combinations[4]}" == '6.6.89|bakasu' ]]
         [[ "${combinations[5]}" == '6.6.127|next' ]]
         [[ "${combinations[9]}" == '6.6.127|bakasu' ]]
-        [[ "$(printf '%s\n' "${config_names[@]}" | sort -u | wc -l)" -eq 10 ]]
         [[ "$(printf '%s\n' "${manifest_names[@]}" | sort -u | wc -l)" -eq 10 ]]
     else
         [[ "${#combinations[@]}" -eq 5 ]]
