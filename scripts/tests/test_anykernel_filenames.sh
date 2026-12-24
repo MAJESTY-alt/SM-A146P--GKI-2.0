@@ -6,8 +6,8 @@ declare -A FILENAMES=()
 COUNT=0
 
 for release in \
-    6.6.89-android15-8-A146PXXULEZJ3-MAJESTY \
-    6.6.127-A146PXXULEZJ3-MAJESTY; do
+    6.6.89-A146PXXSMEZK1-dirty-MAJESTY \
+    6.6.127-A146PXXSMEZK1-dirty-MAJESTY; do
     for manager in KSUN FINASU SUKISU KAZESU BAKASU; do
         filename="$(
             bash "$ROOT/scripts/resolve_anykernel_filename.sh" "$manager" 12345 "$release"
