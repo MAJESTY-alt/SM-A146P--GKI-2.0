@@ -14,12 +14,9 @@ DEBUGGING_PROFILE="${DEBUGGING_PROFILE:-default}"
 FEATURE_SUSFS="${FEATURE_SUSFS:-true}"
 FEATURE_DROIDSPACES="${FEATURE_DROIDSPACES:-false}"
 FEATURE_NOMOUNT="${FEATURE_NOMOUNT:-false}"
-FEATURE_ZRAM_WRITEBACK="${FEATURE_ZRAM_WRITEBACK:-true}"
 FEATURE_IPV6_NAT_IPSET="${FEATURE_IPV6_NAT_IPSET:-false}"
 FEATURE_TTL="${FEATURE_TTL:-false}"
 KSU="${KSU:-next}"
-KERNEL_SOURCE="${KERNEL_SOURCE:-6.6.89}"
-
 die() {
     printf 'ERROR: %s\n' "$*" >&2
     exit 1
@@ -69,7 +66,6 @@ check_choice DEBUGGING_PROFILE "$DEBUGGING_PROFILE" default expanded
 check_boolean FEATURE_SUSFS "$FEATURE_SUSFS"
 check_boolean FEATURE_DROIDSPACES "$FEATURE_DROIDSPACES"
 check_boolean FEATURE_NOMOUNT "$FEATURE_NOMOUNT"
-check_boolean FEATURE_ZRAM_WRITEBACK "$FEATURE_ZRAM_WRITEBACK"
 check_boolean FEATURE_IPV6_NAT_IPSET "$FEATURE_IPV6_NAT_IPSET"
 check_boolean FEATURE_TTL "$FEATURE_TTL"
 
@@ -125,17 +121,9 @@ if [[ "$DEBUGGING_PROFILE" == "expanded" ]]; then
     set_symbol KALLSYMS_ALL y
 fi
 
-if [[ "$FEATURE_ZRAM_WRITEBACK" == "true" ]]; then
-    if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
-        set_symbol ZRAM m
-    else
-        set_symbol ZRAM y
-    fi
-    set_symbol ZRAM_WRITEBACK y
-else
-    set_symbol ZRAM m
-    set_symbol ZRAM_WRITEBACK n
-fi
+set_symbol ZRAM y
+set_symbol ZSMALLOC y
+set_symbol ZRAM_WRITEBACK y
 
 if [[ "$FEATURE_IPV6_NAT_IPSET" == "true" ]]; then
     set_symbol IPV6 y
