@@ -13,6 +13,7 @@ mkdir -p \
     "$OVERLAY_DIR" \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/scripts" \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/kleaf" \
+    "$SOURCE_ROOT/kernel/build/kernel/kleaf" \
     "$SOURCE_ROOT/kernel/tools"
 printf '# test overlay\n' > "$OVERLAY_DIR/majesty-workflow.config"
 printf '<manifest><project name="kernel-6.6" path="kernel-6.6"/></manifest>\n' \
@@ -76,6 +77,8 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq 'path="../kernel-6.6"' \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml"
+cmp -s "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" \
+    "$SOURCE_ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py"
 grep -Fxq "KLEAF_REPO_MANIFEST=$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml" \
     "$SOURCE_ROOT/bazel.args"
 grep -q '^test config$' "$BUILD_OBJ/.config"

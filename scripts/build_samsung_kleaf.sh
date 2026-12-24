@@ -32,8 +32,12 @@ die() {
 # The cloned Samsung source manifest assumes a different KLEAF workspace layout.
 [[ -f "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" ]] ||
     die "KLEAF workspace manifest is missing: $ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
+[[ -f "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" ]] ||
+    die "KLEAF workspace status script is missing"
 cp "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" \
     "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
+cp "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" \
+    "$SOURCE_ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py"
 export KLEAF_REPO_MANIFEST="$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
 
 if [[ -n "${KLEAF_KSU_SRC:-}" ]]; then

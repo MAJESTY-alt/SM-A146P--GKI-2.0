@@ -9,14 +9,17 @@ SOURCE_ROOT="$TMP_DIR/samsung-source"
 WORKSPACE="$SOURCE_ROOT/kernel"
 KERNEL_SOURCE="$SOURCE_ROOT/kernel-6.6"
 STATUS_DIR="$WORKSPACE/build/kernel/kleaf/workspace_status_dir"
+STAMP_SCRIPT="$WORKSPACE/build/kernel/kleaf/workspace_status_stamp.py"
 MANIFEST="$WORKSPACE/kernel_device_modules-6.6/fake_manifest.xml"
 
 mkdir -p \
     "$STATUS_DIR/include/config" \
+    "$(dirname "$STAMP_SCRIPT")" \
     "$WORKSPACE/kernel_device_modules-6.6" \
     "$WORKSPACE/build" \
     "$KERNEL_SOURCE/scripts"
 cp "$ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml" "$MANIFEST"
+cp "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" "$STAMP_SCRIPT"
 cp "$ROOT/kernel-6.6/scripts/setlocalversion" "$KERNEL_SOURCE/scripts/setlocalversion"
 chmod +x "$KERNEL_SOURCE/scripts/setlocalversion"
 printf 'CONFIG_LOCALVERSION=-A146PXXULEZJ3-MAJESTY\n' \
@@ -43,7 +46,7 @@ run_workspace_status() {
         env -u SOURCE_DATE_EPOCH -u KLEAF_IGNORE_MISSING_PROJECTS \
             LOCALVERSION= \
             KLEAF_REPO_MANIFEST="$MANIFEST" \
-            python3 "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py"
+            python3 "$STAMP_SCRIPT"
     )
 }
 
