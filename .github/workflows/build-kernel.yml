@@ -584,6 +584,7 @@ jobs:
             out/dist/kernel.config
             out/obj/.config
             out/logs/build.log
+            out/dist/config-only-report.txt
             out/samsung_a146u_kernel_source/out/target/product/a14xm/obj/KERNEL_OBJ/build.config*
             out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6/kernel/configs/majesty-workflow.config
           if-no-files-found: warn
