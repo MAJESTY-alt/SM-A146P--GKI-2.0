@@ -530,6 +530,51 @@ jobs:
           bash scripts/check_kernel_config.sh \
             out/dist/kernel.config "$KSU" "$SUSFS_ENABLED"
 
+      - name: Generate config-only build identity report
+        if: ${{ inputs.config_only }}
+        shell: bash
+        env:
+          KERNEL_SOURCE: ${{ matrix.kernel_source }}
+        run: |
+          set -euo pipefail
+
+          source scripts/kernel_identity.sh
+
+          KERNEL_RELEASE="${KERNEL_SOURCE}$(kernel_source_localversion "$KERNEL_SOURCE")"
+
+          MANAGER_INFO="$(bash scripts/resolve_manager_version.sh "$GITHUB_WORKSPACE" "$KSU")"
+
+          ROOT_LABEL=""
+          ROOT_VERSION=""
+
+          while IFS='=' read -r key value; do
+            case "$key" in
+              ROOT_LABEL) ROOT_LABEL="$value" ;;
+              ROOT_VERSION) ROOT_VERSION="$value" ;;
+            esac
+          done <<< "$MANAGER_INFO"
+
+          test -n "$ROOT_LABEL"
+          test -n "$ROOT_VERSION"
+
+          AK3_FILENAME="$(
+            bash scripts/resolve_anykernel_filename.sh \
+              "$ROOT_LABEL" "$ROOT_VERSION" "$KERNEL_RELEASE"
+          )"
+
+          mkdir -p out/dist
+
+          {
+            echo "MAJESTY KERNEL CONFIGURATION REPORT"
+            echo "==================================="
+            echo "Kernel source: $KERNEL_SOURCE"
+            echo "Kernel release: $KERNEL_RELEASE"
+            echo "Root manager: $ROOT_LABEL"
+            echo "Manager version: $ROOT_VERSION"
+            echo "Expected output filename: $AK3_FILENAME"
+            echo "==================================="
+          } | tee out/dist/config-only-report.txt
+          
       - name: Upload configuration-only output
         if: ${{ always() && inputs.config_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
