@@ -29,50 +29,66 @@ die() {
     die "Samsung KLEAF Bazel launcher is missing"
 [[ -f "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/scripts/gen_build_config.py" ]] ||
     die "Samsung KLEAF build-config generator is missing"
+# The cloned Samsung source manifest assumes a different KLEAF workspace layout.
+[[ -f "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" ]] ||
+    die "KLEAF workspace manifest is missing: $ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
+[[ -f "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" ]] ||
+    die "KLEAF workspace status script is missing"
+cp "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" \
+    "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
+cp "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" \
+    "$SOURCE_ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py"
+export KLEAF_REPO_MANIFEST="$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
 
-if [[ -n "${KLEAF_KSU_SRC:-}" ]]; then
-    MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
-    [[ -f "$MGK_RULES" ]] || die "Samsung KLEAF module rules are missing: $MGK_RULES"
+RELEASE_BRANCH=majesty
+mkdir -p "$(dirname "$BUILD_CONFIG_OVERLAY")"
+# Kleaf stamps Android branch and SCM metadata into kernel.release. The
+# requested device release identity is supplied by the Kconfig overlay instead.
+printf 'BRANCH=%s\n' "$RELEASE_BRANCH" > "$BUILD_CONFIG_OVERLAY"
 
-    python3 - "$MGK_RULES" "$KLEAF_KSU_SRC" <<'PY'
+MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
+[[ -f "$MGK_RULES" ]] || die "Samsung KLEAF module rules are missing: $MGK_RULES"
+
+python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" <<'PY'
 import pathlib
 import sys
 
 rules = pathlib.Path(sys.argv[1])
-ksu_src = pathlib.Path(sys.argv[2]).resolve()
+ksu_src = pathlib.Path(sys.argv[2]).resolve() if sys.argv[2] else None
+release_branch = sys.argv[3]
 text = rules.read_text()
-markers = (
-    'name = "{}_kernel_aarch64.{}".format(name, build),',
-    'name = "{}.{}".format(name, build),',
-)
 
-for marker in markers:
-    target = text.find(marker)
-    if target < 0:
-        raise SystemExit(f"KLEAF kernel target not found: {marker}")
-    make_goals = text.find("make_goals = [", target)
-    if make_goals < 0:
-        raise SystemExit(f"KLEAF make_goals not found after: {marker}")
-    list_end = text.find("\n                ],", make_goals)
-    if list_end < 0:
-        raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
-    goals = (
-        f'                    "KSU_SRC={ksu_src}",',
+impl_start = text.find("def _mgk_build_config_impl(ctx):")
+branch_assignment = f'    content.append("BRANCH={release_branch}")\n'
+if branch_assignment not in text:
+    branch_position = text.find("    if ctx.attr.gki_mixed_build:", impl_start)
+    if impl_start < 0 or branch_position < 0:
+        raise SystemExit("MGK build-config implementation structure changed")
+    text = text[:branch_position] + branch_assignment + text[branch_position:]
+
+if ksu_src:
+    markers = (
+        'name = "{}_kernel_aarch64.{}".format(name, build),',
+        'name = "{}.{}".format(name, build),',
     )
-    existing = text[make_goals:list_end]
-    missing = [goal for goal in goals if goal not in existing]
-    if missing:
-        text = text[:list_end] + "\n" + "\n".join(missing) + text[list_end:]
+    for marker in markers:
+        target = text.find(marker)
+        if target < 0:
+            raise SystemExit(f"KLEAF kernel target not found: {marker}")
+        make_goals = text.find("make_goals = [", target)
+        if make_goals < 0:
+            raise SystemExit(f"KLEAF make_goals not found after: {marker}")
+        list_end = text.find("\n                ],", make_goals)
+        if list_end < 0:
+            raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
+        goal = f'                    "KSU_SRC={ksu_src}",'
+        if goal not in text[make_goals:list_end]:
+            text = text[:list_end] + "\n" + goal + text[list_end:]
 
 rules.write_text(text)
 PY
-fi
 
 mkdir -p "$BUILD_OBJ" "$DIST"
-mkdir -p "$(dirname "$BUILD_CONFIG_OVERLAY")"
-# Kleaf stamps Android branch and SCM metadata into kernel.release. The
-# requested device release identity is supplied by the Kconfig overlay instead.
-printf 'BRANCH=majesty\n' > "$BUILD_CONFIG_OVERLAY"
 
 (
     cd "$SOURCE_ROOT/kernel"

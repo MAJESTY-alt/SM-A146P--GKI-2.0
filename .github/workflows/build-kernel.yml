@@ -413,6 +413,7 @@ jobs:
           bash -n scripts/resolve_anykernel_filename.sh
           bash -n scripts/tests/test_samsung_kleaf_outputs.sh
           bash -n scripts/tests/test_kernel_identity.sh
+          bash -n scripts/tests/test_kleaf_workspace_manifest.sh
           bash -n scripts/tests/test_anykernel_filenames.sh
           bash -n scripts/tests/test_source_matrix.sh
           bash -n scripts/tests/test_optional_features.sh
@@ -421,6 +422,7 @@ jobs:
           bash scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_samsung_kleaf_outputs.sh
           bash scripts/tests/test_kernel_identity.sh
+          bash scripts/tests/test_kleaf_workspace_manifest.sh
           bash scripts/tests/test_anykernel_filenames.sh
           bash scripts/tests/test_source_matrix.sh
 
