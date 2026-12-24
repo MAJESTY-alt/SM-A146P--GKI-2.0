@@ -22,7 +22,11 @@ chmod +x "$KERNEL_SOURCE/scripts/setlocalversion"
 printf 'CONFIG_LOCALVERSION=-A146PXXULEZJ3-MAJESTY\n' \
     > "$STATUS_DIR/include/config/auto.conf"
 printf 'EXT_MODULES=\n' > "$WORKSPACE/build/build_utils.sh"
-printf 'EXT_MODULES=\n' > "$WORKSPACE/build/_setup_env.sh"
+cat > "$WORKSPACE/build/_setup_env.sh" <<'SH'
+printf 'WARNING: drop unavailable external module\n'
+EXT_MODULES=../kernel-6.6
+printf 'EXT_MODULES=%s\n' "$EXT_MODULES"
+SH
 
 git -C "$KERNEL_SOURCE" init -q
 git -C "$KERNEL_SOURCE" config user.email test@example.invalid

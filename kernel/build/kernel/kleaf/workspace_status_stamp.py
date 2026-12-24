@@ -322,14 +322,17 @@ class Stamp(object):
             cmd = """
                     source build/build_utils.sh
                     source build/_setup_env.sh
-                    echo $EXT_MODULES
+                    printf '\\nKLEAF_EXT_MODULES_START\\n%s\\n' "$EXT_MODULES"
                   """
             out = subprocess.check_output(cmd,
                                           shell=True,
                                           text=True,
                                           stderr=subprocess.PIPE,
                                           executable="/bin/bash")
-            return [pathlib.Path(path) for path in out.split()]
+            _, marker, ext_modules = out.rpartition("KLEAF_EXT_MODULES_START\n")
+            if not marker:
+                raise RuntimeError("Unable to parse EXT_MODULES from build environment")
+            return [pathlib.Path(path) for path in ext_modules.split()]
         except subprocess.CalledProcessError as e:
             logging.warning(
                 "Unable to determine EXT_MODULES; scmversion "
