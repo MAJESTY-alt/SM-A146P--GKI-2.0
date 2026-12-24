@@ -187,7 +187,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth=1 \
-            https://github.com/Miku749/samsung_a146u_kernel_source.git \
+           https://github.com/MAJESTY-alt/samsung_a146u_kernel_source.git \
             out/samsung_a146u_kernel_source
           test -s out/samsung_a146u_kernel_source/kernel-6.6/Makefile
           grep -q '^VERSION = 6$' out/samsung_a146u_kernel_source/kernel-6.6/Makefile
