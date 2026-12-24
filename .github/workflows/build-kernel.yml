@@ -535,6 +535,7 @@ jobs:
         shell: bash
         env:
           KERNEL_SOURCE: ${{ matrix.kernel_source }}
+          KERNEL_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}        
         run: |
           set -euo pipefail
 
