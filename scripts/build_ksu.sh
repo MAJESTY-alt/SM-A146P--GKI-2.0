@@ -88,6 +88,13 @@ KERNEL_VERSION="${KERNEL_VERSION:-$KERNEL_SOURCE}"
 BUILD_OBJ="$OUT_DIR/obj"
 DIST="$OUT_DIR/dist"
 
+source "$ROOT/scripts/kernel_identity.sh"
+
+if [[ "$KERNEL_VERSION" != "$KERNEL_SOURCE" ]]; then
+    echo "KERNEL_VERSION=$KERNEL_VERSION does not match KERNEL_SOURCE=$KERNEL_SOURCE" >&2
+    exit 1
+fi
+
 log() {
     printf '\n\033[1;32m==> %s\033[0m\n' "$*"
 }
@@ -121,21 +128,9 @@ fi
 # ---------------------------------------------------------
 
 KERNEL_MAKEFILE="$KERNEL_DIR/Makefile"
-[ -f "$KERNEL_MAKEFILE" ] || die "Kernel Makefile not found: $KERNEL_MAKEFILE"
-
-KERNEL_SOURCE_VERSION="$(awk '
-    /^VERSION = / { major = $3 }
-    /^PATCHLEVEL = / { minor = $3 }
-    /^SUBLEVEL = / { patch = $3 }
-    END {
-        if (major == "" || minor == "" || patch == "") exit 1
-        print major "." minor "." patch
-    }
-' "$KERNEL_MAKEFILE")" || die "Could not read original kernel version metadata"
-
-if [[ "$KERNEL_SOURCE_VERSION" != "$KERNEL_VERSION" ]]; then
-    die "Selected source $KERNEL_SOURCE expects Linux $KERNEL_VERSION, found $KERNEL_SOURCE_VERSION"
-fi
+KERNEL_SOURCE_VERSION="$(
+    kernel_source_validate_makefile "$KERNEL_SOURCE" "$KERNEL_MAKEFILE"
+)" || die "Kernel source version validation failed"
 
 log "Kernel source version: $KERNEL_SOURCE_VERSION"
 
@@ -144,12 +139,9 @@ log "Kernel source version: $KERNEL_SOURCE_VERSION"
 # ---------------------------------------------------------
 
 LOCALVERSION_SUFFIX="${LOCALVERSION_SUFFIX#-}"
-
-if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
-    KERNEL_LOCALVERSION="-A146PXXULEZJ3-MAJESTY"
-else
-    KERNEL_LOCALVERSION="-android15-8-A146PXXULEZJ3-dirty-MAJESTY"
-fi
+KERNEL_LOCALVERSION="$(kernel_source_localversion "$KERNEL_SOURCE")" ||
+    die "Could not select the kernel release suffix"
+EXPECTED_KERNEL_RELEASE="${KERNEL_SOURCE_VERSION}${KERNEL_LOCALVERSION}"
 
 log "Kernel source commit: $KERNEL_COMMIT"
 log "Kernel source status: ${KERNEL_DIRTY:-clean}"
@@ -786,6 +778,7 @@ if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
         printf '\n' >> "$KLEAF_OVERLAY"
     done
     printf 'CONFIG_LOCALVERSION="%s"\n' "$KERNEL_LOCALVERSION" >> "$KLEAF_OVERLAY"
+    printf '# CONFIG_LOCALVERSION_AUTO is not set\n' >> "$KLEAF_OVERLAY"
 
     KLEAF_OVERLAY_NAME="$KLEAF_OVERLAY_NAME" \
         CONFIG_ONLY=1 \
@@ -797,7 +790,21 @@ else
         "$KERNEL_DIR/scripts/kconfig/merge_config.sh" \
         -m -O "$BUILD_OBJ" "${FRAGMENTS[@]}" >/dev/null
 
+    "$KERNEL_DIR/scripts/config" \
+        --file "$BUILD_OBJ/.config" --set-str LOCALVERSION ""
+    "$KERNEL_DIR/scripts/config" \
+        --file "$BUILD_OBJ/.config" --disable LOCALVERSION_AUTO
     make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+fi
+
+grep -Fxq '# CONFIG_LOCALVERSION_AUTO is not set' "$BUILD_OBJ/.config" ||
+    die "CONFIG_LOCALVERSION_AUTO must be disabled"
+if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
+    grep -Fxq 'CONFIG_LOCALVERSION=""' "$BUILD_OBJ/.config" ||
+        die "6.6.89 config contains an unexpected CONFIG_LOCALVERSION"
+else
+    grep -Fxq "CONFIG_LOCALVERSION=\"$KERNEL_LOCALVERSION\"" "$BUILD_OBJ/.config" ||
+        die "6.6.127 config does not contain the expected CONFIG_LOCALVERSION"
 fi
 
 # ---------------------------------------------------------
@@ -940,6 +947,8 @@ if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
 else
     RELEASE="$(cat "$DIST/kernel.release")"
 fi
+[[ "$RELEASE" == "$EXPECTED_KERNEL_RELEASE" ]] ||
+    die "Kernel release mismatch: expected $EXPECTED_KERNEL_RELEASE, found $RELEASE"
 echo "$RELEASE" > "$DIST/kernel.release"
 
 # ---------------------------------------------------------

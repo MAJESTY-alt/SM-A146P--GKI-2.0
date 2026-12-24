@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WORKFLOW="$ROOT/.github/workflows/build-kernel.yml"
+
+grep -Fq 'options: ["6.6.89", "6.6.127", "Both"]' "$WORKFLOW"
+grep -Fq "kernel_source: \${{ fromJSON(inputs.kernel_source == 'Both' && '[\"6.6.89\",\"6.6.127\"]'" "$WORKFLOW"
+grep -Fq "ksu: \${{ fromJSON(inputs.ksu == 'all' && '[\"next\",\"finasu\",\"sukisu\",\"kazesu\",\"bakasu\"]'" "$WORKFLOW"
+grep -Fq 'fail-fast: false' "$WORKFLOW"
+grep -Fq 'name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-CONFIG' "$WORKFLOW"
+grep -Fq 'name: SM-A146P-${{ matrix.kernel_source }}-${{ env.ROOT_LABEL }}-BUILD-MANIFEST' "$WORKFLOW"
+grep -Fq "if: \${{ matrix.kernel_source == '6.6.127' }}" "$WORKFLOW"
+grep -Fq "if: \${{ matrix.kernel_source == '6.6.89' }}" "$WORKFLOW"
+grep -Fq 'KERNEL_SOURCE: ${{ matrix.kernel_source }}' "$WORKFLOW"
+grep -Fq 'if: ${{ inputs.config_only }}' "$WORKFLOW"
+grep -Fq 'pattern: SM-A146P-*.zip' "$WORKFLOW"
+grep -Fq 'merge-multiple: true' "$WORKFLOW"
+[[ "$(grep -Fc 'inputs.kernel_source' "$WORKFLOW")" -eq 1 ]]
+
+managers=(next finasu sukisu kazesu bakasu)
+for selection in 6.6.89 6.6.127 Both; do
+    case "$selection" in
+        6.6.89|6.6.127) sources=("$selection") ;;
+        Both) sources=(6.6.89 6.6.127) ;;
+    esac
+
+    combinations=()
+    config_names=()
+    manifest_names=()
+    for source in "${sources[@]}"; do
+        for manager in "${managers[@]}"; do
+            combinations+=("$source|$manager")
+            config_names+=("SM-A146P-$source-$manager-CONFIG")
+            case "$manager" in
+                next) label=KSUN ;;
+                finasu) label=FINASU ;;
+                sukisu) label=SUKISU ;;
+                kazesu) label=KAZESU ;;
+                bakasu) label=BAKASU ;;
+            esac
+            manifest_names+=("SM-A146P-$source-$label-BUILD-MANIFEST")
+        done
+    done
+
+    if [[ "$selection" == Both ]]; then
+        [[ "${#combinations[@]}" -eq 10 ]]
+        [[ "${combinations[0]}" == '6.6.89|next' ]]
+        [[ "${combinations[4]}" == '6.6.89|bakasu' ]]
+        [[ "${combinations[5]}" == '6.6.127|next' ]]
+        [[ "${combinations[9]}" == '6.6.127|bakasu' ]]
+        [[ "$(printf '%s\n' "${config_names[@]}" | sort -u | wc -l)" -eq 10 ]]
+        [[ "$(printf '%s\n' "${manifest_names[@]}" | sort -u | wc -l)" -eq 10 ]]
+    else
+        [[ "${#combinations[@]}" -eq 5 ]]
+    fi
+done
+
+echo "Both source matrix expands to ten manager builds"

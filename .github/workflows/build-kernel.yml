@@ -7,7 +7,7 @@ on:
       kernel_source:
         description: "Select the kernel source and matching build system"
         type: choice
-        options: ["6.6.89", "6.6.127"]
+        options: ["6.6.89", "6.6.127", "Both"]
         default: "6.6.89"
         required: true
 
@@ -139,11 +139,12 @@ env:
 
 jobs:
   build:
-    name: Build ${{ inputs.kernel_source || '6.6.89' }} / ${{ matrix.ksu }}
+    name: Build ${{ matrix.kernel_source }} / ${{ matrix.ksu }}
 
     strategy:
       fail-fast: false
       matrix:
+        kernel_source: ${{ fromJSON(inputs.kernel_source == 'Both' && '["6.6.89","6.6.127"]' || format('["{0}"]', inputs.kernel_source || '6.6.89')) }}
         ksu: ${{ fromJSON(inputs.ksu == 'all' && '["next","finasu","sukisu","kazesu","bakasu"]' || inputs.ksu == 'ksun' && '["next"]' || format('["{0}"]', inputs.ksu || 'next')) }}
 
     runs-on: ubuntu-24.04
@@ -172,14 +173,14 @@ jobs:
 
       - name: Cache AOSP Clang
         id: clang-cache
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.kernel_source == '6.6.89' }}
+        if: ${{ matrix.kernel_source == '6.6.89' }}
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/clang
           key: clang-${{ env.CLANG_VERSION }}-${{ env.CLANG_REF }}
 
       - name: Download AOSP Clang
-        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.kernel_source == '6.6.89') && steps.clang-cache.outputs.cache-hit != 'true' }}
+        if: ${{ matrix.kernel_source == '6.6.89' && steps.clang-cache.outputs.cache-hit != 'true' }}
         run: |
           mkdir -p ~/clang
           curl -fL --retry 5 --retry-delay 10 -o clang.tgz \
@@ -188,19 +189,21 @@ jobs:
           rm clang.tgz
 
       - name: Clone Samsung 6.6.127 source
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.kernel_source == '6.6.127' }}
+        if: ${{ matrix.kernel_source == '6.6.127' }}
         run: |
           set -euo pipefail
           git clone --depth=1 \
             https://github.com/MAJESTY-alt/samsung_a146u_kernel_source.git \
             out/samsung_a146u_kernel_source
           test -s out/samsung_a146u_kernel_source/kernel-6.6/Makefile
+          grep -q '^VERSION = 6$' out/samsung_a146u_kernel_source/kernel-6.6/Makefile
+          grep -q '^PATCHLEVEL = 6$' out/samsung_a146u_kernel_source/kernel-6.6/Makefile
           grep -q '^SUBLEVEL = 127$' out/samsung_a146u_kernel_source/kernel-6.6/Makefile
           test -f out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6/build.sh
           test -f out/samsung_a146u_kernel_source/kernel/WORKSPACE
 
       - name: Prepare native Samsung KLEAF tools
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.kernel_source == '6.6.127' }}
+        if: ${{ matrix.kernel_source == '6.6.127' }}
         run: |
           set -euo pipefail
 
@@ -406,20 +409,28 @@ jobs:
           bash -n scripts/generate_optional_features_config.sh
           bash -n scripts/verify_optional_features_config.sh
           bash -n scripts/build_samsung_kleaf.sh
+          bash -n scripts/kernel_identity.sh
+          bash -n scripts/resolve_anykernel_filename.sh
           bash -n scripts/tests/test_samsung_kleaf_outputs.sh
+          bash -n scripts/tests/test_kernel_identity.sh
+          bash -n scripts/tests/test_anykernel_filenames.sh
+          bash -n scripts/tests/test_source_matrix.sh
           bash -n scripts/tests/test_optional_features.sh
           bash -n scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_optional_features.sh
           bash scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_samsung_kleaf_outputs.sh
+          bash scripts/tests/test_kernel_identity.sh
+          bash scripts/tests/test_anykernel_filenames.sh
+          bash scripts/tests/test_source_matrix.sh
 
       - name: Validate and generate optional feature configuration
         shell: bash
         env:
           KSU: ${{ matrix.ksu }}
-          KERNEL_SOURCE: ${{ inputs.kernel_source || '6.6.89' }}
-          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
-          DM_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6', github.workspace) || format('{0}/kernel/kernel_device_modules-6.6', github.workspace) }}
+          KERNEL_SOURCE: ${{ matrix.kernel_source }}
+          KERNEL_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
+          DM_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6', github.workspace) || format('{0}/kernel/kernel_device_modules-6.6', github.workspace) }}
           LTO_MODE: ${{ inputs.lto_mode && 'thin' || 'default' }}
           MEMORY_PROFILE: ${{ inputs.memory_profile && 'expanded' || 'default' }}
           STORAGE_PROFILE: ${{ inputs.storage_profile && 'expanded' || 'default' }}
@@ -437,15 +448,15 @@ jobs:
       
       - name: Build kernel
         env:
-          KERNEL_SOURCE: ${{ inputs.kernel_source || '6.6.89' }}
+          KERNEL_SOURCE: ${{ matrix.kernel_source }}
           SAMSUNG_SOURCE_DIR: ${{ github.workspace }}/out/samsung_a146u_kernel_source
-          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
-          DM_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6', github.workspace) || format('{0}/kernel/kernel_device_modules-6.6', github.workspace) }}
+          KERNEL_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
+          DM_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel/kernel_device_modules-6.6', github.workspace) || format('{0}/kernel/kernel_device_modules-6.6', github.workspace) }}
           KSU_REF: ${{ inputs.ksu_ref }}
           FINASU_REF: ${{ inputs.finasu_ref }}
           KAZESU_REF: ${{ inputs.kazesu_ref }}
           BAKASU_REF: ${{ inputs.bakasu_ref }}
-          KERNEL_VERSION: ${{ inputs.kernel_source == '6.6.127' && '6.6.127' || '6.6.89' }}
+          KERNEL_VERSION: ${{ matrix.kernel_source }}
           SKIP_SUSFS: ${{ github.event_name == 'workflow_dispatch' && !inputs.susfs && '1' || '0' }}
           CONFIG_ONLY: ${{ inputs.config_only && '1' || '0' }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
@@ -510,7 +521,7 @@ jobs:
         if: ${{ inputs.config_only }}
         shell: bash
         env:
-          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
+          KERNEL_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
           SUSFS_ENABLED: ${{ inputs.susfs && contains(fromJSON('["next","finasu","sukisu","bakasu"]'), matrix.ksu) && '1' || '0' }}
         run: |
           set -euo pipefail
@@ -521,7 +532,7 @@ jobs:
         if: ${{ always() && inputs.config_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: SM-A146P-${{ matrix.ksu }}-CONFIG
+          name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-CONFIG
           path: |
             out/dist/kernel.config
             out/obj/.config
@@ -535,7 +546,7 @@ jobs:
         if: ${{ !inputs.config_only }}
         shell: bash
         env:
-          KERNEL_DIR: ${{ inputs.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
+          KERNEL_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
         run: |
           set -euo pipefail
@@ -561,32 +572,10 @@ jobs:
           test -n "$ROOT_COMMIT"
           test -n "${KREL:-}"
 
-          KERNEL_VERSION="${KREL%%-*}"
-          KERNEL_SUFFIX="${KREL##*-}"
-
-          
-          case "$ROOT_LABEL" in
-            SUKISU|KSUN|FINASU)
-              AK3_FILENAME="SM-A146P-${ROOT_LABEL}${ROOT_VERSION}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-              ;;
-
-            KAZESU)
-              AK3_FILENAME="SM-A146P-KAZESU${ROOT_VERSION}-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-              ;;
-
-            BAKASU)
-              AK3_FILENAME="SM-A146P-BAKASU${ROOT_VERSION}-BUILT-IN-SUSFS-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-              ;;          
-           
-             NONE)
-              AK3_FILENAME="SM-A146P-NONE-BUILT-IN-${KERNEL_VERSION}-${KERNEL_SUFFIX}.zip"
-              ;;
-
-            *)
-              echo "::error::Unsupported root label: $ROOT_LABEL"
-              exit 1
-              ;;
-          esac
+          AK3_FILENAME="$(
+            bash ./scripts/resolve_anykernel_filename.sh \
+              "$ROOT_LABEL" "$ROOT_VERSION" "$KREL"
+          )"
 
           {
             echo "ROOT_LABEL=$ROOT_LABEL"
@@ -680,7 +669,7 @@ jobs:
         if: ${{ !inputs.config_only && inputs.generate_manifest }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: SM-A146P-${{ env.ROOT_LABEL }}-BUILD-MANIFEST
+          name: SM-A146P-${{ matrix.kernel_source }}-${{ env.ROOT_LABEL }}-BUILD-MANIFEST
           path: out/dist/build-manifest.txt
           if-no-files-found: error
           compression-level: 0
