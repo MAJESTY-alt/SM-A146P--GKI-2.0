@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
-kernel_source_expected_version() {
+kernel_source_localversion() {
     case "$1" in
         6.6.89|6.6.127)
-            printf '%s\n' "$1"
+            printf '%s\n' '-A146PXXSMEZK1-dirty-MAJESTY'
             ;;
         *)
             printf 'Unsupported kernel source: %s\n' "$1" >&2
