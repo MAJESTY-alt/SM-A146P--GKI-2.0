@@ -23,8 +23,8 @@ write_makefile "$TMP_DIR/Makefile-127" 127
 
 RELEASE_89="6.6.89$(kernel_source_localversion 6.6.89)"
 RELEASE_127="6.6.127$(kernel_source_localversion 6.6.127)"
-[[ "$RELEASE_89" == 6.6.89-android15-8-A146PXXULEZJ3-MAJESTY ]]
-[[ "$RELEASE_127" == 6.6.127-A146PXXULEZJ3-MAJESTY ]]
+[[ "$RELEASE_89" == 6.6.89-A146PXXSMEZK1-dirty-MAJESTY ]]
+[[ "$RELEASE_127" == 6.6.127-A146PXXSMEZK1-dirty-MAJESTY ]]
 
 KLEAF_OUT="$TMP_DIR/kleaf-out"
 mkdir -p "$KLEAF_OUT/include/config"
