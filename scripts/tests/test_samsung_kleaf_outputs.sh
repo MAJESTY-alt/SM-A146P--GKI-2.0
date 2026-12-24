@@ -72,6 +72,38 @@ printf '6.6.127-test\n' > "$OUT/kernel/include/config/kernel.release"
 SH
 chmod +x "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/build.sh"
 
+MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
+mkdir -p "$(dirname "$MGK_RULES")"
+cat > "$MGK_RULES" <<'BZL'
+mgk_build_config(
+    build_config_overlays = [],
+)
+mgk_build_config(
+    build_config_overlays = [],
+)
+def _mgk_build_config_impl(ctx):
+    content = []
+    content.append("""
+. ${ROOT_DIR}/${KERNEL_DIR}/build.config.common
+. ${ROOT_DIR}/${KERNEL_DIR}/build.config.aarch64
+. ${ROOT_DIR}/${KERNEL_DIR}/build.config.gki
+
+DEVICE_MODULES_PATH="$(srctree)/$(DEVICE_MODULES_REL_DIR)"
+""")
+    if ctx.attr.gki_mixed_build:
+        pass
+kernel_build(
+    name = "{}_kernel_aarch64.{}".format(name, build),
+    make_goals = [
+                ],
+)
+kernel_build(
+    name = "{}.{}".format(name, build),
+    make_goals = [
+                ],
+)
+BZL
+
 export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
 KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
@@ -86,23 +118,12 @@ grep -Fq 'kernel_device_modules-6.6/kernel/configs/majesty-release-identity.buil
     "$SOURCE_ROOT/generator.args"
 grep -Fxq 'BRANCH=majesty' \
     "$OVERLAY_DIR/majesty-release-identity.build.config"
+[[ "$(grep -Fc 'build_config_overlays = ["kernel_device_modules-6.6/kernel/configs/majesty-release-identity.build.config"],' \
+    "$MGK_RULES")" == 2 ]]
+grep -Fq 'for overlay in ctx.attr.build_config_overlays:' "$MGK_RULES"
 grep -Fxq -- '--config=stamp' "$SOURCE_ROOT/bazel.args"
 grep -Fxq -- '--nokleaf_localversion' "$SOURCE_ROOT/bazel.args"
 
-MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
-mkdir -p "$(dirname "$MGK_RULES")"
-cat > "$MGK_RULES" <<'BZL'
-kernel_build(
-    name = "{}_kernel_aarch64.{}".format(name, build),
-    make_goals = [
-                ],
-)
-kernel_build(
-    name = "{}.{}".format(name, build),
-    make_goals = [
-                ],
-)
-BZL
 mkdir -p "$SOURCE_ROOT/kernel/KernelSU/kernel"
 KLEAF_OVERLAY_NAME=majesty-workflow.config \
     KLEAF_KSU_SRC="$SOURCE_ROOT/kernel/KernelSU/kernel" \
