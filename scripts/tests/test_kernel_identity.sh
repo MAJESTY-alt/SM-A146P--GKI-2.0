@@ -26,6 +26,20 @@ RELEASE_127="6.6.127$(kernel_source_localversion 6.6.127)"
 [[ "$RELEASE_89" == 6.6.89-android15-8-A146PXXULEZJ3-MAJESTY ]]
 [[ "$RELEASE_127" == 6.6.127-A146PXXULEZJ3-MAJESTY ]]
 
+KLEAF_OUT="$TMP_DIR/kleaf-out"
+mkdir -p "$KLEAF_OUT/include/config"
+printf 'CONFIG_LOCALVERSION=%s\n' \
+    "$(kernel_source_localversion 6.6.127)" > "$KLEAF_OUT/include/config/auto.conf"
+printf '# CONFIG_LOCALVERSION_AUTO is not set\n' \
+    >> "$KLEAF_OUT/include/config/auto.conf"
+: > "$KLEAF_OUT/localversion"
+NATIVE_RELEASE="$(
+    cd "$KLEAF_OUT"
+    KERNELVERSION=6.6.127 LOCALVERSION= \
+        "$ROOT/kernel-6.6/scripts/setlocalversion" "$ROOT/kernel-6.6"
+)"
+[[ "$NATIVE_RELEASE" == "$RELEASE_127" ]]
+
 if kernel_source_validate_makefile 6.6.89 "$TMP_DIR/Makefile-127" >/dev/null 2>&1; then
     echo "Mismatched kernel source version was accepted" >&2
     exit 1

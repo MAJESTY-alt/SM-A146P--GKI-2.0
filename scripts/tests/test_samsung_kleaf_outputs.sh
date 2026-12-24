@@ -17,10 +17,15 @@ mkdir -p \
 printf '# test overlay\n' > "$OVERLAY_DIR/majesty-workflow.config"
 
 cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/scripts/gen_build_config.py" <<'PY'
+import os
 from pathlib import Path
+import sys
 
 output = Path("../out/target/product/a14xm/obj/KERNEL_OBJ/build.config")
 output.parent.mkdir(parents=True, exist_ok=True)
+Path(os.environ["FAKE_SOURCE_ROOT"], "generator.args").write_text(
+    "\n".join(sys.argv[1:]) + "\n"
+)
 output.write_text(
     'if [ "x${GKI_BUILD_CONFIG}" == "x" ]; then\n'
     '  GKI_CHECK=unset\n'
@@ -38,6 +43,7 @@ SH
 cat > "$SOURCE_ROOT/kernel/tools/bazel" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "$@" >> "$FAKE_SOURCE_ROOT/bazel.args"
 for arg in "$@"; do
     if [[ "$arg" == "cquery" ]]; then
         mkdir -p "$FAKE_SOURCE_ROOT/kernel/bazel-out/test"
@@ -52,6 +58,7 @@ chmod +x "$SOURCE_ROOT/kernel/tools/bazel"
 cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/build.sh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
+printf '%s\n' "${SANDBOX_ARGS:-}" > "$FAKE_SOURCE_ROOT/native-kleaf-args"
 OUT="$FAKE_SOURCE_ROOT/out/target/product/a14xm/obj/KLEAF_OBJ"
 mkdir -p "$OUT/dist" "$OUT/kernel/include/config"
 printf 'test config\n' > "$OUT/dist/.config"
@@ -64,6 +71,12 @@ export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
 KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -q '^test config$' "$BUILD_OBJ/.config"
+grep -Fq 'kernel_device_modules-6.6/kernel/configs/majesty-release-identity.build.config' \
+    "$SOURCE_ROOT/generator.args"
+grep -Fxq 'BRANCH=majesty' \
+    "$OVERLAY_DIR/majesty-release-identity.build.config"
+grep -Fxq -- '--config=stamp' "$SOURCE_ROOT/bazel.args"
+grep -Fxq -- '--nokleaf_localversion' "$SOURCE_ROOT/bazel.args"
 
 MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
 mkdir -p "$(dirname "$MGK_RULES")"
@@ -87,8 +100,10 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config \
 [[ "$(grep -Fc "KSU_SRC=$SOURCE_ROOT/kernel/KernelSU/kernel" "$MGK_RULES")" == 2 ]]
 ! grep -q 'KCFLAGS' "$MGK_RULES"
 
-KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
+SANDBOX=0 KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+grep -Fq -- '--config=local --nokleaf_localversion' \
+    "$SOURCE_ROOT/native-kleaf-args"
 grep -q '^kernel image$' "$DIST/Image"
 grep -q '^6.6.127-test$' "$DIST/kernel.release"
 grep -q '^test config$' "$DIST/kernel.config"

@@ -14,6 +14,9 @@ KLEAF_DIST="$KLEAF_OUT/dist"
 BUILD_CONFIG_REL="../out/target/product/a14xm/obj/KERNEL_OBJ/build.config"
 BUILD_CONFIG="$SOURCE_ROOT/kernel/$BUILD_CONFIG_REL"
 OVERLAY="${KLEAF_OVERLAY_NAME:?KLEAF_OVERLAY_NAME is required}"
+BUILD_CONFIG_OVERLAY_NAME="majesty-release-identity.build.config"
+BUILD_CONFIG_OVERLAY_REL="$DEVICE_MODULES_DIR/kernel/configs/$BUILD_CONFIG_OVERLAY_NAME"
+BUILD_CONFIG_OVERLAY="$SOURCE_ROOT/kernel/$BUILD_CONFIG_OVERLAY_REL"
 
 die() {
     printf 'ERROR: %s\n' "$*" >&2
@@ -66,6 +69,10 @@ PY
 fi
 
 mkdir -p "$BUILD_OBJ" "$DIST"
+mkdir -p "$(dirname "$BUILD_CONFIG_OVERLAY")"
+# Kleaf stamps Android branch and SCM metadata into kernel.release. The
+# requested device release identity is supplied by the Kconfig overlay instead.
+printf 'BRANCH=majesty\n' > "$BUILD_CONFIG_OVERLAY"
 
 (
     cd "$SOURCE_ROOT/kernel"
@@ -73,7 +80,7 @@ mkdir -p "$BUILD_OBJ" "$DIST"
         --kernel-defconfig mediatek-bazel_defconfig \
         --kernel-defconfig-overlays \
         "mt6833_overlay.config S96901AA1.config S96901AA1_debug.config $OVERLAY" \
-        --kernel-build-config-overlays "" \
+        --kernel-build-config-overlays "$BUILD_CONFIG_OVERLAY_REL" \
         -m "$MODE" \
         -o "$BUILD_CONFIG_REL"
 )
@@ -101,6 +108,7 @@ if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
         )
         BAZEL_ARGS=(
             --config=stamp
+            --nokleaf_localversion
             "--repo_manifest=$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
             --experimental_writable_outputs
             --noenable_bzlmod
@@ -130,9 +138,15 @@ if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
         fi
     )
 else
+    NATIVE_KLEAF_ARGS="${SANDBOX_ARGS:-}"
+    if [[ "${SANDBOX:-1}" == "0" ]]; then
+        NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--config=local"
+    fi
+    NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--nokleaf_localversion"
     (
         cd "$SOURCE_ROOT/kernel"
-        "$DEVICE_MODULES_DIR/build.sh"
+        SANDBOX=1 SANDBOX_ARGS="$NATIVE_KLEAF_ARGS" \
+            "$DEVICE_MODULES_DIR/build.sh"
     )
 
     [[ -d "$KLEAF_DIST" ]] || die "KLEAF dist directory is missing: $KLEAF_DIST"
