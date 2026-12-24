@@ -7,9 +7,8 @@ path uses the repository's `gen_build_config.py` and device-modules `build.sh`
 entrypoints; it does not invoke the ACK Make build pipeline. Shared feature
 fragments are passed into KLEAF as a final device config overlay. `default`
 profile values add no profile fragment and preserve the selected source's
-configuration. Individual input defaults are listed below; in particular,
-ZRAM writeback defaults to enabled and builds ZRAM in so its Kconfig
-dependency is satisfied.
+configuration. The required ZRAM configuration is fixed for both targets:
+`CONFIG_ZRAM=y`, `CONFIG_ZSMALLOC=y`, and `CONFIG_ZRAM_WRITEBACK=y`.
 The optional fragment is merged after the existing root-manager, device, SUSFS,
 and performance fragments; `olddefconfig` resolves dependencies, and the build
 fails if a selected supported feature does not survive in the final `.config`.
@@ -29,15 +28,18 @@ fails if a selected supported feature does not survive in the final `.config`.
 | `storage_profile` | `default` | `expanded` enables MQ-Deadline, Kyber, BFQ, and NTFS3. Scheduler symbols are from `block/Kconfig.iosched`; NTFS3 is the in-tree `fs/ntfs3` driver. Existing EXT4/F2FS/EROFS/FUSE configurations remain unchanged. |
 | `network_profile` | `default` | `expanded` enables the in-tree BBR (v1), CUBIC, and Westwood congestion-control implementations. It does not claim BBRv3 support. |
 | `debugging_profile` | `default` | `expanded` enables Ftrace, the function tracer, Kprobe events, and kallsyms. Kprobes remain enabled as required by existing root-manager integrations. Tracing can add overhead. |
-| `zram_writeback` | `true` | Enables `ZRAM_WRITEBACK`. This Kconfig option is boolean and depends on `ZRAM`; the generator selects built-in `ZRAM=y` when enabled. When disabled, it restores `ZRAM=m` and disables writeback. ZRAM writeback also needs a runtime backing device configured by userspace. |
+| ZRAM configuration | Fixed | Both targets require built-in ZRAM, ZSMALLOC, and ZRAM writeback. Kconfig requires ZRAM dependencies, ZRAM selects ZSMALLOC, and writeback depends on ZRAM. Runtime writeback still needs a backing device configured by userspace. |
 | `ipv6_nat_ipset` | `false` | Enables `IPV6`, `IP6_NF_NAT`, and `IP_SET` together, built in. When false, IPv6 NAT and IP-SET are explicitly disabled; existing IPv4 NAT is not changed. |
 | `ttl_support` | `false` | Enables the in-tree IPv4 `IP_NF_TARGET_TTL` and IPv6 `NETFILTER_XT_TARGET_HL` targets. This is configuration support only; userspace firewall rules are still required. |
 
-`config_only` and other existing packaging/release inputs are unchanged. For
-6.6.127, configuration-only mode builds KLEAF's kernel config target without
-running the kernel compilation target. Full KLEAF outputs are normalized to
-the same `out/dist` files consumed by the shared validation, AnyKernel,
-manifest, boot repacking, artifact, and release steps.
+Configuration-only mode always processes both kernel targets, independent of
+the `kernel_source` selection. It completes Kconfig processing, validates each
+actual final `.config`, and uploads one `MAJESTY-CONFIG-AUDIT.zip` containing
+both configurations, per-target reports, and a symbol-by-symbol comparison.
+For 6.6.127 it builds KLEAF's kernel config target, including `olddefconfig`,
+without invoking the kernel compilation target. If multiple root managers are
+selected, the archive organizes each matching manager variant under both
+kernel-version directories.
 
 ## Device settings and support limits
 
@@ -71,7 +73,7 @@ root.
 ## Verification sources
 
 * `kernel-6.6/arch/Kconfig` — ThinLTO/Full LTO support and dependencies.
-* `kernel-6.6/drivers/block/zram/Kconfig` — ZRAM writeback dependency.
+* `kernel-6.6/drivers/block/zram/Kconfig` and `kernel-6.6/mm/Kconfig` — ZRAM, ZSMALLOC, and writeback dependencies.
 * `kernel-6.6/net/ipv6/netfilter/Kconfig` and `kernel-6.6/net/netfilter/ipset/Kconfig` — IPv6 NAT and IP-SET.
 * `kernel-6.6/net/ipv4/netfilter/Kconfig` and `kernel-6.6/net/netfilter/Kconfig` — TTL/hop-limit targets.
 * `kernel-6.6/block/Kconfig.iosched`, `kernel-6.6/fs/ntfs3/Kconfig`, `kernel-6.6/net/ipv4/Kconfig`, and `kernel-6.6/kernel/trace/Kconfig` — profiles.
