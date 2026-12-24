@@ -34,6 +34,7 @@ die() {
     die "KLEAF workspace manifest is missing: $ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
 cp "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" \
     "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
+export KLEAF_REPO_MANIFEST="$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
 
 if [[ -n "${KLEAF_KSU_SRC:-}" ]]; then
     MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"

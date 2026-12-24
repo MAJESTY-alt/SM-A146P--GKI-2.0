@@ -46,6 +46,7 @@ cat > "$SOURCE_ROOT/kernel/tools/bazel" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$@" >> "$FAKE_SOURCE_ROOT/bazel.args"
+printf 'KLEAF_REPO_MANIFEST=%s\n' "$KLEAF_REPO_MANIFEST" >> "$FAKE_SOURCE_ROOT/bazel.args"
 for arg in "$@"; do
     if [[ "$arg" == "cquery" ]]; then
         mkdir -p "$FAKE_SOURCE_ROOT/kernel/bazel-out/test"
@@ -61,6 +62,7 @@ cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/build.sh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "${SANDBOX_ARGS:-}" > "$FAKE_SOURCE_ROOT/native-kleaf-args"
+printf '%s\n' "$KLEAF_REPO_MANIFEST" > "$FAKE_SOURCE_ROOT/native-kleaf-manifest"
 OUT="$FAKE_SOURCE_ROOT/out/target/product/a14xm/obj/KLEAF_OBJ"
 mkdir -p "$OUT/dist" "$OUT/kernel/include/config"
 printf 'test config\n' > "$OUT/dist/.config"
@@ -74,6 +76,8 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq 'path="../kernel-6.6"' \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml"
+grep -Fxq "KLEAF_REPO_MANIFEST=$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml" \
+    "$SOURCE_ROOT/bazel.args"
 grep -q '^test config$' "$BUILD_OBJ/.config"
 grep -Fq 'kernel_device_modules-6.6/kernel/configs/majesty-release-identity.build.config' \
     "$SOURCE_ROOT/generator.args"
@@ -108,6 +112,8 @@ SANDBOX=0 KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq -- '--config=local --nokleaf_localversion' \
     "$SOURCE_ROOT/native-kleaf-args"
+grep -Fxq "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml" \
+    "$SOURCE_ROOT/native-kleaf-manifest"
 grep -q '^kernel image$' "$DIST/Image"
 grep -q '^6.6.127-test$' "$DIST/kernel.release"
 grep -q '^test config$' "$DIST/kernel.config"
