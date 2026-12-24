@@ -40,35 +40,31 @@ cp "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" \
     "$SOURCE_ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py"
 export KLEAF_REPO_MANIFEST="$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
 
+RELEASE_BRANCH=majesty
+mkdir -p "$(dirname "$BUILD_CONFIG_OVERLAY")"
+# Kleaf stamps Android branch and SCM metadata into kernel.release. The
+# requested device release identity is supplied by the Kconfig overlay instead.
+printf 'BRANCH=%s\n' "$RELEASE_BRANCH" > "$BUILD_CONFIG_OVERLAY"
+
 MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
 [[ -f "$MGK_RULES" ]] || die "Samsung KLEAF module rules are missing: $MGK_RULES"
 
-python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$BUILD_CONFIG_OVERLAY_REL" <<'PY'
+python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" <<'PY'
 import pathlib
 import sys
 
 rules = pathlib.Path(sys.argv[1])
 ksu_src = pathlib.Path(sys.argv[2]).resolve() if sys.argv[2] else None
-build_config_overlay = sys.argv[3]
+release_branch = sys.argv[3]
 text = rules.read_text()
 
-empty_overlay_attr = "build_config_overlays = [],"
-configured_overlay_attr = f'build_config_overlays = ["{build_config_overlay}"],'
-if text.count(empty_overlay_attr) == 2:
-    text = text.replace(empty_overlay_attr, configured_overlay_attr)
-elif text.count(configured_overlay_attr) != 2:
-    raise SystemExit("Expected two MGK build_config_overlays attributes")
-
 impl_start = text.find("def _mgk_build_config_impl(ctx):")
-overlay_loop = (
-    "    for overlay in ctx.attr.build_config_overlays:\n"
-    '        content.append(". ${ROOT_DIR}/" + overlay)\n'
-)
-if overlay_loop not in text:
-    loop_position = text.find("    if ctx.attr.gki_mixed_build:", impl_start)
-    if impl_start < 0 or loop_position < 0:
+branch_assignment = f'    content.append("BRANCH={release_branch}")\n'
+if branch_assignment not in text:
+    branch_position = text.find("    if ctx.attr.gki_mixed_build:", impl_start)
+    if impl_start < 0 or branch_position < 0:
         raise SystemExit("MGK build-config implementation structure changed")
-    text = text[:loop_position] + overlay_loop + text[loop_position:]
+    text = text[:branch_position] + branch_assignment + text[branch_position:]
 
 if ksu_src:
     markers = (
@@ -93,10 +89,6 @@ rules.write_text(text)
 PY
 
 mkdir -p "$BUILD_OBJ" "$DIST"
-mkdir -p "$(dirname "$BUILD_CONFIG_OVERLAY")"
-# Kleaf stamps Android branch and SCM metadata into kernel.release. The
-# requested device release identity is supplied by the Kconfig overlay instead.
-printf 'BRANCH=majesty\n' > "$BUILD_CONFIG_OVERLAY"
 
 (
     cd "$SOURCE_ROOT/kernel"

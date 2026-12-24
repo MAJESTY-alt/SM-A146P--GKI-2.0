@@ -118,9 +118,7 @@ grep -Fq 'kernel_device_modules-6.6/kernel/configs/majesty-release-identity.buil
     "$SOURCE_ROOT/generator.args"
 grep -Fxq 'BRANCH=majesty' \
     "$OVERLAY_DIR/majesty-release-identity.build.config"
-[[ "$(grep -Fc 'build_config_overlays = ["kernel_device_modules-6.6/kernel/configs/majesty-release-identity.build.config"],' \
-    "$MGK_RULES")" == 2 ]]
-grep -Fq 'for overlay in ctx.attr.build_config_overlays:' "$MGK_RULES"
+grep -Fq 'content.append("BRANCH=majesty")' "$MGK_RULES"
 grep -Fxq -- '--config=stamp' "$SOURCE_ROOT/bazel.args"
 grep -Fxq -- '--nokleaf_localversion' "$SOURCE_ROOT/bazel.args"
 
