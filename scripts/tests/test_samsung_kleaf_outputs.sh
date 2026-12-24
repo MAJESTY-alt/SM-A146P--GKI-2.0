@@ -15,6 +15,8 @@ mkdir -p \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/kleaf" \
     "$SOURCE_ROOT/kernel/tools"
 printf '# test overlay\n' > "$OVERLAY_DIR/majesty-workflow.config"
+printf '<manifest><project name="kernel-6.6" path="kernel-6.6"/></manifest>\n' \
+    > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml"
 
 cat > "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/scripts/gen_build_config.py" <<'PY'
 import os
@@ -70,6 +72,8 @@ chmod +x "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/build.sh"
 export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
 KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+grep -Fq 'path="../kernel-6.6"' \
+    "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml"
 grep -q '^test config$' "$BUILD_OBJ/.config"
 grep -Fq 'kernel_device_modules-6.6/kernel/configs/majesty-release-identity.build.config' \
     "$SOURCE_ROOT/generator.args"

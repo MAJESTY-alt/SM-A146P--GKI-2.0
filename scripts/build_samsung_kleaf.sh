@@ -29,6 +29,11 @@ die() {
     die "Samsung KLEAF Bazel launcher is missing"
 [[ -f "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/scripts/gen_build_config.py" ]] ||
     die "Samsung KLEAF build-config generator is missing"
+# The cloned Samsung source manifest assumes a different KLEAF workspace layout.
+[[ -f "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" ]] ||
+    die "KLEAF workspace manifest is missing: $ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
+cp "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" \
+    "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
 
 if [[ -n "${KLEAF_KSU_SRC:-}" ]]; then
     MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
