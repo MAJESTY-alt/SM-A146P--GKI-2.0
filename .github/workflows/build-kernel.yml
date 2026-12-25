@@ -364,12 +364,16 @@ jobs:
             aea623839d924ad9457443695cc0db1bb898f002
           # This Kleaf platform package is missing from Samsung's snapshot,
           # but the pinned clang toolchain requires its libc constraints.
+          KLEAF_BUILD_REVISION=9ba1a0330fcf4b05096379b4578a9b5c9e52a06a
           fetch_project \
             "$GITHUB_WORKSPACE/out/kleaf-kernel-build" \
             https://android.googlesource.com/kernel/build \
-            9ba1a0330fcf4b05096379b4578a9b5c9e52a06a
+            "$KLEAF_BUILD_REVISION"
+          git -C "$GITHUB_WORKSPACE/out/kleaf-kernel-build" show \
+            "$KLEAF_BUILD_REVISION:kleaf/platforms/libc/BUILD.bazel" \
+            > "$GITHUB_WORKSPACE/out/kleaf-libc.BUILD.bazel"
           install -D \
-            "$GITHUB_WORKSPACE/out/kleaf-kernel-build/kleaf/platforms/libc/BUILD.bazel" \
+            "$GITHUB_WORKSPACE/out/kleaf-libc.BUILD.bazel" \
             "$KERNEL_ROOT/build/kernel/kleaf/platforms/libc/BUILD.bazel"
           fetch_project \
             "$SOURCE_ROOT/external/bazel-skylib" \
