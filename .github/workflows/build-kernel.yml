@@ -624,6 +624,7 @@ jobs:
 
       - name: Validate build scripts
         run: |
+          cd "$GITHUB_WORKSPACE"
           bash -n scripts/build_ksu.sh
           bash -n scripts/check_kernel_config.sh
           bash -n scripts/generate_samsung_security_config.sh
@@ -673,6 +674,7 @@ jobs:
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
           set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
           bash scripts/generate_optional_features_config.sh out/optional-features.config
       
       - name: Build kernel
@@ -709,6 +711,7 @@ jobs:
           FEATURE_TTL: ${{ inputs.ttl_support && 'true' || 'false' }}
         run: |
           set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
           mkdir -p out/logs
 
           [ -n "$KSU_REF" ] || unset KSU_REF
