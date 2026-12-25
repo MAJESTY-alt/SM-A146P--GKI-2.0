@@ -12,7 +12,7 @@ grep -Fq 'name: MAJESTY-CONFIG-INPUT-${{ matrix.kernel_source }}-${{ matrix.ksu 
 grep -Fq 'pattern: MAJESTY-CONFIG-INPUT-*' "$WORKFLOW"
 grep -Fq 'name: MAJESTY-CONFIG-AUDIT' "$WORKFLOW"
 grep -Fq 'python3 scripts/compare_kernel_configs.py' "$WORKFLOW"
-grep -Fq 'https://github.com/Miku749/samsung_a146u_kernel_source.git' "$WORKFLOW"
+grep -Fq 'https://github.com/MAJESTY-alt/samsung_a146u_kernel_source.git' "$WORKFLOW"
 grep -Fq 'set_symbol ZRAM y' "$ROOT/scripts/generate_optional_features_config.sh"
 grep -Fq 'set_symbol ZSMALLOC y' "$ROOT/scripts/generate_optional_features_config.sh"
 grep -Fq 'set_symbol ZRAM_WRITEBACK y' "$ROOT/scripts/generate_optional_features_config.sh"
