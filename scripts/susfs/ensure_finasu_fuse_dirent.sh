@@ -59,6 +59,7 @@ bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino)
 	struct st_susfs_sus_path_list *entry;
 	struct inode *inode;
 	struct path path;
+	const struct cred *saved;
 	int srcu_idx;
 	bool hidden = false;
 	uid_t uid = current_uid().val % 100000;
@@ -67,6 +68,7 @@ bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino)
 	    susfs_is_uid_allowed_for_sus_path(uid))
 		return false;
 
+	saved = override_creds(ksu_cred);
 	srcu_idx = srcu_read_lock(&susfs_srcu_sus_path_loop);
 	list_for_each_entry_srcu(entry, &LH_SUS_PATH_LOOP, list,
 				 srcu_read_lock_held(&susfs_srcu_sus_path_loop)) {
@@ -82,6 +84,7 @@ bool susfs_is_fuse_dirent_sus_path(struct super_block *sb, u64 ino)
 			break;
 	}
 	srcu_read_unlock(&susfs_srcu_sus_path_loop, srcu_idx);
+	revert_creds(saved);
 
 	return hidden;
 }

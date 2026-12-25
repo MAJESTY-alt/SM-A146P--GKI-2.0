@@ -30,6 +30,8 @@ grep -Fq 'struct st_susfs_sus_path_list *entry' "$KERNEL_DIR/fs/susfs.c"
 grep -Fq 'list_for_each_entry_srcu(entry, &LH_SUS_PATH_LOOP, list,' "$KERNEL_DIR/fs/susfs.c"
 grep -Fq 'kern_path(entry->target_pathname, LOOKUP_FOLLOW, &path)' "$KERNEL_DIR/fs/susfs.c"
 grep -Fq 'inode->i_sb == sb && inode->i_ino == ino' "$KERNEL_DIR/fs/susfs.c"
+grep -Fq 'saved = override_creds(ksu_cred)' "$KERNEL_DIR/fs/susfs.c"
+grep -Fq 'revert_creds(saved)' "$KERNEL_DIR/fs/susfs.c"
 grep -Fq 'susfs_is_uid_allowed_for_sus_path(uid)' "$KERNEL_DIR/fs/susfs.c"
 grep -Fq 'uid_t uid = current_uid().val % 100000' "$KERNEL_DIR/fs/susfs.c"
 
