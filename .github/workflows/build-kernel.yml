@@ -446,7 +446,17 @@ jobs:
             main-kernel-build-2024
 
           PYTHON3="$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
+          PYTHON3_TARGET="$KERNEL_ROOT/prebuilts/build-tools/linux-x86/bin/py3-cmd"
           CLANG_METADATA="$KERNEL_ROOT/prebuilts/clang/host/linux-x86/kleaf/clang_toolchain_repository.bzl"
+          if [[ ! -x "$PYTHON3" ]]; then
+            echo "KLEAF Python launcher diagnostic:"
+            ls -ld "$PYTHON3" "$PYTHON3_TARGET" || true
+            if [[ -f "$PYTHON3_TARGET" ]]; then
+              rm -f "$PYTHON3"
+              install -m 0755 "$PYTHON3_TARGET" "$PYTHON3"
+              echo "Restored the pinned build-tools Python launcher at $PYTHON3"
+            fi
+          fi
           [[ -x "$PYTHON3" ]] || {
             echo "Missing executable required by Kleaf: $PYTHON3" >&2
             exit 1
