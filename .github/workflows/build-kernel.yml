@@ -333,46 +333,48 @@ jobs:
             2d1afffbc5cb8b2f288fece6cfe8f770f0c8914d
           # Kleaf's Bazel launcher expects this AOSP prebuilt at the
           # kernel-build-tools path, but it is maintained in a separate repo.
-          fetch_project \
-            "$KERNEL_ROOT/prebuilts/bazel/linux-x86_64" \
-            https://android.googlesource.com/platform/prebuilts/bazel/linux-x86_64 \
-            5c92123af5646d469fc53ef61994f5bca0306f66
+          BAZEL_REVISION=5c92123af5646d469fc53ef61994f5bca0306f66
+          BAZEL_NAME=bazel_nojdk-1e02f45c81bdf4ff68eb69e6ae834e56aeabcf5b-linux-x86_64
           BAZEL_SOURCE_DIR="$KERNEL_ROOT/prebuilts/bazel/linux-x86_64"
           BAZEL_SOURCE="$BAZEL_SOURCE_DIR/bazel"
-          BAZEL_BINARY="$BAZEL_SOURCE_DIR/bazel_nojdk-1e02f45c81bdf4ff68eb69e6ae834e56aeabcf5b-linux-x86_64"
+          BAZEL_BINARY="$BAZEL_SOURCE_DIR/$BAZEL_NAME"
           BAZEL_LINK="$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
-          if [[ ! -f "$BAZEL_BINARY" ]]; then
-            echo "Pinned Bazel checkout is missing its binary; fetching the pinned AOSP archive"
+          if [[ ! -s "$BAZEL_BINARY" ]]; then
+            echo "Fetching the pinned AOSP Bazel executable"
             mkdir -p "$BAZEL_SOURCE_DIR"
+            BAZEL_BASE64="$GITHUB_WORKSPACE/out/bazel-prebuilt.base64"
             curl -fL --retry 5 --retry-delay 10 \
-              -o "$GITHUB_WORKSPACE/out/bazel-prebuilt.tar.gz" \
-              "https://android.googlesource.com/platform/prebuilts/bazel/linux-x86_64/+archive/5c92123af5646d469fc53ef61994f5bca0306f66.tar.gz"
-            tar xzf "$GITHUB_WORKSPACE/out/bazel-prebuilt.tar.gz" -C "$BAZEL_SOURCE_DIR"
-            rm "$GITHUB_WORKSPACE/out/bazel-prebuilt.tar.gz"
+              -o "$BAZEL_BASE64" \
+              "https://android.googlesource.com/platform/prebuilts/bazel/linux-x86_64/+/$BAZEL_REVISION/$BAZEL_NAME?format=TEXT"
+            base64 --decode "$BAZEL_BASE64" > "$BAZEL_BINARY"
+            rm "$BAZEL_BASE64"
           fi
-          if [[ -f "$BAZEL_BINARY" ]]; then
-            chmod 0755 "$BAZEL_BINARY"
-            if [[ ! -x "$BAZEL_SOURCE" ]]; then
-              ln -sfn "$(basename "$BAZEL_BINARY")" "$BAZEL_SOURCE"
-            fi
-          else
-            ls -la "$BAZEL_SOURCE_DIR" || true
-            echo "Pinned Bazel binary is missing: $BAZEL_BINARY" >&2
-            exit 1
+          chmod 0755 "$BAZEL_BINARY"
+          if [[ ! -x "$BAZEL_SOURCE" ]]; then
+            ln -sfn "$BAZEL_NAME" "$BAZEL_SOURCE"
           fi
           mkdir -p "$(dirname "$BAZEL_LINK")"
           ln -sfn ../../../../prebuilts/bazel/linux-x86_64/bazel "$BAZEL_LINK"
-          # Keep Kleaf metadata aligned with the Android 15 compiler archive.
-          fetch_project \
-            "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
-            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86 \
-            921f6da692b1ffc96a0daa7e741373f0089d40b0
-          CLANG_PACKAGE="$KERNEL_ROOT/prebuilts/clang/host/linux-x86/clang-${CLANG_VERSION}"
+          # Kleaf only needs the pinned metadata directory and compiler archive;
+          # avoid cloning the multi-gigabyte Clang source repository.
+          CLANG_ROOT="$KERNEL_ROOT/prebuilts/clang/host/linux-x86"
+          CLANG_METADATA_REVISION=921f6da692b1ffc96a0daa7e741373f0089d40b0
+          CLANG_METADATA="$CLANG_ROOT/kleaf/clang_toolchain_repository.bzl"
+          if [[ ! -f "$CLANG_METADATA" ]]; then
+            mkdir -p "$CLANG_ROOT/kleaf"
+            curl -fL --retry 5 --retry-delay 10 \
+              -o "$GITHUB_WORKSPACE/out/clang-kleaf-metadata.tar.gz" \
+              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/${CLANG_METADATA_REVISION}/kleaf.tar.gz"
+            tar xzf "$GITHUB_WORKSPACE/out/clang-kleaf-metadata.tar.gz" \
+              -C "$CLANG_ROOT/kleaf"
+            rm "$GITHUB_WORKSPACE/out/clang-kleaf-metadata.tar.gz"
+          fi
+          CLANG_PACKAGE="$CLANG_ROOT/clang-${CLANG_VERSION}"
           mkdir -p "$CLANG_PACKAGE"
           if [ ! -x "$CLANG_PACKAGE/bin/llvm-strings" ]; then
             curl -fL --retry 5 --retry-delay 10 \
               -o "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz" \
-              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz"
+              "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/${CLANG_METADATA_REVISION}/clang-${CLANG_VERSION}.tar.gz"
             tar xzf "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz" -C "$CLANG_PACKAGE"
             rm "$GITHUB_WORKSPACE/out/clang-${CLANG_VERSION}.tar.gz"
           else
@@ -468,7 +470,6 @@ jobs:
 
           PYTHON3="$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
           PYTHON3_TARGET="$KERNEL_ROOT/prebuilts/build-tools/linux-x86/bin/py3-cmd"
-          CLANG_METADATA="$KERNEL_ROOT/prebuilts/clang/host/linux-x86/kleaf/clang_toolchain_repository.bzl"
           if [[ ! -x "$PYTHON3" ]]; then
             echo "KLEAF Python launcher diagnostic:"
             ls -ld "$PYTHON3" "$PYTHON3_TARGET" || true
@@ -489,7 +490,7 @@ jobs:
             echo "Missing executable required by Kleaf: $PYTHON3" >&2
             exit 1
           }
-          [[ -x "$BAZEL_SOURCE" && -x "$BAZEL_LINK" ]] || {
+          [[ -x "$BAZEL_BINARY" && -x "$BAZEL_SOURCE" && -x "$BAZEL_LINK" ]] || {
             ls -ld "$BAZEL_SOURCE" "$BAZEL_BINARY" "$BAZEL_LINK" || true
             readlink -f "$BAZEL_SOURCE" "$BAZEL_LINK" || true
             echo "Missing executable required by Kleaf: $BAZEL_SOURCE -> $BAZEL_LINK" >&2
