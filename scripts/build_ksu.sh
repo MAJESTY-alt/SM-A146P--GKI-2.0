@@ -5,6 +5,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_STARTED=$SECONDS
+CURRENT_STAGE="initialization"
+HOOKS_ACTIVE=0
 KERNEL_SOURCE="${KERNEL_SOURCE:-6.6.89}"
 SAMSUNG_SOURCE_DIR="${SAMSUNG_SOURCE_DIR:-$ROOT/out/samsung_a146u_kernel_source}"
 
@@ -99,6 +102,26 @@ log() {
     printf '\n\033[1;32m==> %s\033[0m\n' "$*"
 }
 
+report_stage() {
+    printf 'BUILD_STAGE name="%s" duration_seconds=%s\n' "$1" "$2"
+}
+
+report_exit() {
+    local status=$?
+    trap - EXIT
+    if [[ "$HOOKS_ACTIVE" == "1" ]]; then
+        restore_hooks
+    fi
+    if [[ "$status" -ne 0 ]]; then
+        printf 'BUILD_FAILURE stage="%s" elapsed_seconds=%s exit_code=%s\n' \
+            "$CURRENT_STAGE" "$((SECONDS - BUILD_STARTED))" "$status" >&2
+    else
+        report_stage "Total build" "$((SECONDS - BUILD_STARTED))"
+    fi
+    exit "$status"
+}
+trap report_exit EXIT
+
 die() {
     printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2
     exit 1
@@ -151,6 +174,8 @@ log "Kernel release suffix: $KERNEL_LOCALVERSION"
 # Toolchain
 # ---------------------------------------------------------
 
+STAGE_STARTED=$SECONDS
+CURRENT_STAGE="toolchain preparation"
 if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
     if [ -n "$CLANG_DIR" ]; then
         [ -x "$CLANG_DIR/bin/clang" ] || die "No clang found in $CLANG_DIR/bin"
@@ -161,9 +186,13 @@ if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
     command -v ld.lld >/dev/null || die "ld.lld not found"
 
     log "Toolchain: $(clang --version | head -1)"
+    if [[ -n "${CCACHE_DIR:-}" ]]; then
+        command -v ccache >/dev/null || die "CCACHE_DIR is set but ccache is unavailable"
+    fi
 else
     log "Toolchain: Samsung KLEAF-managed"
 fi
+report_stage "Toolchain verification" "$((SECONDS - STAGE_STARTED))"
 log "Root flavor: KSU=$KSU MODE=$KSU_MODE"
 
 # ---------------------------------------------------------
@@ -270,6 +299,7 @@ restore_hooks() {
 
     sed -i '/^source "drivers\/kernelsu\/Kconfig"$/d' \
         "$KERNEL_DIR/drivers/Kconfig"
+    HOOKS_ACTIVE=0
 }
 
 remove_builtin() {
@@ -303,7 +333,7 @@ setup_builtin() {
         ln -sfn "$KSU_KERNEL_RELATIVE" "$KERNEL_DIR/drivers/kernelsu"
     fi
 
-    trap restore_hooks EXIT
+    HOOKS_ACTIVE=1
 
     grep -q 'kernelsu/' "$KERNEL_DIR/drivers/Makefile" || \
         printf 'obj-$(CONFIG_KSU) += kernelsu/\n' \
@@ -345,6 +375,8 @@ add_kleaf_manager_include_paths() {
 # Root source selection
 # ---------------------------------------------------------
 
+STAGE_STARTED=$SECONDS
+CURRENT_STAGE="root-manager source preparation"
 KSU_SRC=""
 KSU_VERSION="none"
 KSU_COMMIT="none"
@@ -447,7 +479,7 @@ case "$KSU" in
                 "$KSU_SRC/kernel/setup.sh" --dir "$KSU_SRC"
         )
 
-        trap restore_hooks EXIT
+        HOOKS_ACTIVE=1
         ;;
 
     kazesu)
@@ -575,11 +607,14 @@ if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" == "bakasu" ]]; then
     [[ -f "$KSU_SRC/kernel/Kbuild" ]] || \
         die "BakaSU submodule kernel Kbuild is missing"
 fi
+report_stage "Source preparation" "$((SECONDS - STAGE_STARTED))"
 
 # ---------------------------------------------------------
 # SUSFS preparation
 # ---------------------------------------------------------
 
+STAGE_STARTED=$SECONDS
+CURRENT_STAGE="SUSFS and kernel dependency preparation"
 SUSFS_ENABLED=0
 
 if [ "${SKIP_SUSFS:-0}" != 1 ]; then
@@ -666,6 +701,7 @@ if [ "${NOMOUNT_ENABLED:-false}" = "true" ]; then
 
     log "NoMount integration source verified"
 fi
+report_stage "Dependency preparation" "$((SECONDS - STAGE_STARTED))"
 
 # ---------------------------------------------------------
 # Build arguments
@@ -684,6 +720,9 @@ MAKE_ARGS=(
     LOCALVERSION="$KERNEL_LOCALVERSION"
     -j"$JOBS"
 )
+if [[ "$KERNEL_SOURCE" == "6.6.89" && -n "${CCACHE_DIR:-}" ]]; then
+    MAKE_ARGS+=(CC="ccache clang")
+fi
 
 # KSU_VERSION is a make command-line variable, so it takes precedence over
 # the automatic calculation in SukiSU-Nova/kernel/Makefile and is propagated
@@ -721,6 +760,8 @@ mkdir -p "$BUILD_OBJ" "$DIST"
 # Configuration fragments
 # ---------------------------------------------------------
 
+STAGE_STARTED=$SECONDS
+CURRENT_STAGE="kernel configuration"
 FRAGMENTS=(
     "$KERNEL_DIR/arch/arm64/configs/gki_defconfig"
     "$DM_DIR/arch/arm64/configs/mediatek-bazel_defconfig"
@@ -899,6 +940,7 @@ case "$KSU" in
         check_cfg KSU undef
         ;;
 esac
+report_stage "Kernel configuration" "$((SECONDS - STAGE_STARTED))"
 
 # ---------------------------------------------------------
 # Config-only mode
@@ -914,11 +956,18 @@ fi
 # Kernel build
 # ---------------------------------------------------------
 
+STAGE_STARTED=$SECONDS
+CURRENT_STAGE="kernel compilation"
 if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
-    log "Building Image with $JOBS jobs"
+    log "Building vmlinux with $JOBS jobs"
 
+    LINK_STARTED=$SECONDS
+    make "${MAKE_ARGS[@]}" vmlinux
+    report_stage "Kernel compilation and linking/BTF" "$((SECONDS - LINK_STARTED))"
+
+    IMAGE_STARTED=$SECONDS
+    log "Generating Image and Image.gz"
     make "${MAKE_ARGS[@]}" Image Image.gz
-
     cp "$BUILD_OBJ/arch/arm64/boot/Image" "$DIST/"
     cp "$BUILD_OBJ/arch/arm64/boot/Image.gz" "$DIST/"
     cp "$BUILD_OBJ/.config" "$DIST/kernel.config"
@@ -928,6 +977,8 @@ if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
         lz4 -f -l -12 --favor-decSpeed \
             "$DIST/Image" "$DIST/Image.lz4" >/dev/null
     fi
+    report_stage "Image generation" "$((SECONDS - IMAGE_STARTED))"
+    report_stage "Module staging" 0
 else
     KLEAF_KSU_SRC=""
     if [[ "$KERNEL_SOURCE" == "6.6.127" &&
@@ -940,6 +991,8 @@ else
         CONFIG_ONLY=0 \
         bash "$ROOT/scripts/build_samsung_kleaf.sh" \
             "$SAMSUNG_SOURCE_DIR" "$BUILD_OBJ" "$DIST"
+    report_stage "KLEAF compilation/linking/BTF/module staging/image generation" \
+        "$((SECONDS - STAGE_STARTED))"
 fi
 
 if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then

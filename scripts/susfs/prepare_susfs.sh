@@ -103,11 +103,11 @@ if [ ! -d "$SUSFS_SRC/.git" ]; then
     git clone --quiet --single-branch \
         --branch "$SUSFS_BRANCH" \
         "$SUSFS_REPO" "$SUSFS_SRC"
-else
-    git -C "$SUSFS_SRC" fetch --quiet --unshallow origin "$SUSFS_BRANCH" \
-        || git -C "$SUSFS_SRC" fetch --quiet origin "$SUSFS_BRANCH"
 fi
 
+if ! git -C "$SUSFS_SRC" cat-file -e "$SUSFS_REF^{commit}" 2>/dev/null; then
+    git -C "$SUSFS_SRC" fetch --quiet --depth=1 origin "$SUSFS_REF"
+fi
 git -C "$SUSFS_SRC" checkout --quiet "$SUSFS_REF"
 
 [ -s "$SUSFS_SRC/kernel_patches/fs/susfs.c" ] ||
@@ -269,6 +269,11 @@ cp "$SUSFS_SRC/kernel_patches/include/linux/susfs.h" \
 
 cp "$SUSFS_SRC/kernel_patches/include/linux/susfs_def.h" \
    "$KERNEL_DIR/include/linux/susfs_def.h"
+
+if [ "$KSU_FLAVOR" = "finasu" ]; then
+    bash "$ROOT/scripts/susfs/ensure_finasu_fuse_dirent.sh" \
+        "$KERNEL_DIR" "$KSU_SRC"
+fi
 
 if ! grep -q '#include <linux/vmalloc.h>' "$KERNEL_DIR/fs/susfs.c"; then
     sed -i '1a #include <linux/vmalloc.h>' "$KERNEL_DIR/fs/susfs.c"

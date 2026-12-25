@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_STARTED=$SECONDS
 SOURCE_ROOT="${1:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 BUILD_OBJ="${2:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 DIST="${3:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
@@ -23,6 +24,10 @@ die() {
     exit 1
 }
 
+report_stage() {
+    printf 'BUILD_STAGE name="%s" duration_seconds=%s\n' "$1" "$2"
+}
+
 [[ -s "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/kernel/configs/$OVERLAY" ]] ||
     die "KLEAF workflow overlay is missing: $OVERLAY"
 [[ -x "$SOURCE_ROOT/kernel/tools/bazel" ]] ||
@@ -39,6 +44,63 @@ cp "$ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml" \
 cp "$ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py" \
     "$SOURCE_ROOT/kernel/build/kernel/kleaf/workspace_status_stamp.py"
 export KLEAF_REPO_MANIFEST="$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/fake_manifest.xml"
+
+omit_builtin_zram_modules() {
+    local config="$BUILD_OBJ/.config"
+    local device_modules="$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/kernel/kleaf/mgk_64.bzl"
+    local gki_modules="$SOURCE_ROOT/kernel-6.6/modules.bzl"
+
+    [[ -s "$config" ]] || die "Resolved kernel config is missing: $config"
+    [[ -s "$device_modules" ]] || die "KLEAF device module list is missing: $device_modules"
+    [[ -s "$gki_modules" ]] || die "KLEAF GKI module list is missing: $gki_modules"
+    for symbol in ZRAM ZSMALLOC ZRAM_WRITEBACK; do
+        grep -Fxq "CONFIG_${symbol}=y" "$config" ||
+            die "Built-in ZRAM staging requires CONFIG_${symbol}=y"
+    done
+
+    python3 - "$device_modules" "$gki_modules" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+def remove_module_outputs(path, anchor, entries, marker):
+    text = path.read_text()
+    if text.count(anchor) != 1:
+        raise SystemExit(f"KLEAF module list structure changed: {path} ({anchor})")
+    start = text.index(anchor)
+    end = text.index("\n]", start) + 2
+    block = text[start:end]
+
+    if marker in block:
+        if any(f'"{entry}"' in block for entry in entries):
+            raise SystemExit(f"Built-in ZRAM marker conflicts with module outputs in {path}")
+        return
+
+    for entry in entries:
+        pattern = rf"^[ \t]*{re.escape(chr(34) + entry + chr(34))},?[ \t]*\n"
+        block, count = re.subn(pattern, "", block, flags=re.MULTILINE)
+        if count != 1:
+            raise SystemExit(
+                f"Expected exactly one {entry} entry in {path}, found {count}"
+            )
+
+    text = text[:start] + f"{marker}\n" + block + text[end:]
+    path.write_text(text)
+
+remove_module_outputs(
+    Path(sys.argv[1]),
+    "mtk_device_modules = [",
+    ("drivers/mm/zsmalloc.ko", "drivers/block/zram/zram.ko"),
+    "# MAJESTY: built-in ZRAM/ZSMALLOC are supplied by vmlinux, not module staging.",
+)
+remove_module_outputs(
+    Path(sys.argv[2]),
+    "_COMMON_GKI_MODULES_LIST = [",
+    ("drivers/block/zram/zram.ko", "mm/zsmalloc.ko"),
+    "# MAJESTY: built-in ZRAM/ZSMALLOC are supplied by vmlinux, not module staging.",
+)
+PY
+}
 
 RELEASE_BRANCH=majesty
 mkdir -p "$(dirname "$BUILD_CONFIG_OVERLAY")"
@@ -109,6 +171,7 @@ export DEFCONFIG_OVERLAYS="mt6833_overlay.config S96901AA1.config S96901AA1_debu
 export PROJECT MODE
 
 if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
+    KLEAF_SETUP_STARTED=$SECONDS
     (
         cd "$SOURCE_ROOT/kernel"
         # Samsung's native build.sh uses `set -e`, not `set -u`. Its generated
@@ -130,6 +193,13 @@ if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
             --noenable_bzlmod
             "--//build/bazel_mgk_rules:kernel_version=${KERNEL_VERSION_NUM}"
         )
+        if [[ -n "${BAZEL_DISK_CACHE:-}" ]]; then
+            mkdir -p "$BAZEL_DISK_CACHE" "$KLEAF_OUT/bazel/repository-cache"
+            BAZEL_ARGS+=(
+                "--disk_cache=$BAZEL_DISK_CACHE"
+                "--repository_cache=$KLEAF_OUT/bazel/repository-cache"
+            )
+        fi
         CONFIG_TARGET="//$DEVICE_MODULES_DIR:${PROJECT}_kernel_aarch64.${MODE}_config"
 
         ./tools/bazel "${BAZEL_OUT_ARGS[@]}" build \
@@ -153,17 +223,30 @@ if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
             cp "$RELEASE_FILE" "$DIST/kernel.release"
         fi
     )
+    report_stage "KLEAF/Bazel configuration setup" "$((SECONDS - KLEAF_SETUP_STARTED))"
 else
+    omit_builtin_zram_modules
+
+    KLEAF_SETUP_STARTED=$SECONDS
     NATIVE_KLEAF_ARGS="${SANDBOX_ARGS:-}"
+    if [[ -n "${BAZEL_DISK_CACHE:-}" ]]; then
+        mkdir -p "$BAZEL_DISK_CACHE" "$KLEAF_OUT/bazel/repository-cache"
+        NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--disk_cache=$BAZEL_DISK_CACHE"
+        NATIVE_KLEAF_ARGS="$NATIVE_KLEAF_ARGS --repository_cache=$KLEAF_OUT/bazel/repository-cache"
+    fi
     if [[ "${SANDBOX:-1}" == "0" ]]; then
         NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--config=local"
     fi
     NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--nokleaf_localversion"
+    report_stage "KLEAF/Bazel setup" "$((SECONDS - KLEAF_SETUP_STARTED))"
+    KLEAF_BUILD_STARTED=$SECONDS
     (
         cd "$SOURCE_ROOT/kernel"
         SANDBOX=1 SANDBOX_ARGS="$NATIVE_KLEAF_ARGS" \
             "$DEVICE_MODULES_DIR/build.sh"
     )
+    report_stage "KLEAF compile, link/BTF, and module staging" \
+        "$((SECONDS - KLEAF_BUILD_STARTED))"
 
     [[ -d "$KLEAF_DIST" ]] || die "KLEAF dist directory is missing: $KLEAF_DIST"
 
@@ -175,6 +258,7 @@ else
         die "KLEAF did not place the resolved .config in its dist output"
     cp "$CONFIG_FILE" "$BUILD_OBJ/.config"
 
+    IMAGE_STARTED=$SECONDS
     IMAGE_FILE="$KLEAF_DIST/Image"
     if [[ -s "$IMAGE_FILE" ]]; then
         cp "$IMAGE_FILE" "$DIST/Image"
@@ -212,7 +296,9 @@ else
         find -L "$KLEAF_DIST" -type f -name System.map -print -quit
     )"
     [[ -z "$SYSTEM_MAP" ]] || cp "$SYSTEM_MAP" "$DIST/System.map"
+    report_stage "KLEAF image and artifact normalization" "$((SECONDS - IMAGE_STARTED))"
 fi
 
 [[ -s "$BUILD_OBJ/.config" ]] || die "KLEAF did not produce a kernel config"
 cp "$BUILD_OBJ/.config" "$DIST/kernel.config"
+report_stage "KLEAF orchestration" "$((SECONDS - SCRIPT_STARTED))"

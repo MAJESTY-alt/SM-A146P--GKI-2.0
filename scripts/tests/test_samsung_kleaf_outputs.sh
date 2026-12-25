@@ -14,6 +14,7 @@ mkdir -p \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/scripts" \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/kleaf" \
     "$SOURCE_ROOT/kernel/build/kernel/kleaf" \
+    "$SOURCE_ROOT/kernel-6.6" \
     "$SOURCE_ROOT/kernel/tools"
 printf '# test overlay\n' > "$OVERLAY_DIR/majesty-workflow.config"
 printf '<manifest><project name="kernel-6.6" path="kernel-6.6"/></manifest>\n' \
@@ -67,6 +68,7 @@ printf '%s\n' "$KLEAF_REPO_MANIFEST" > "$FAKE_SOURCE_ROOT/native-kleaf-manifest"
 OUT="$FAKE_SOURCE_ROOT/out/target/product/a14xm/obj/KLEAF_OBJ"
 mkdir -p "$OUT/dist" "$OUT/kernel/include/config"
 printf 'test config\n' > "$OUT/dist/.config"
+printf 'CONFIG_ZRAM=y\nCONFIG_ZSMALLOC=y\nCONFIG_ZRAM_WRITEBACK=y\n' >> "$OUT/dist/.config"
 printf 'kernel image\n' > "$OUT/dist/Image"
 printf '6.6.127-test\n' > "$OUT/kernel/include/config/kernel.release"
 SH
@@ -104,8 +106,32 @@ kernel_build(
 )
 BZL
 
+MGK_MODULES="$SOURCE_ROOT/kernel/kernel_device_modules-6.6/kernel/kleaf/mgk_64.bzl"
+mkdir -p "$(dirname "$MGK_MODULES")"
+cat > "$MGK_MODULES" <<'BZL'
+mtk_device_modules = [
+    "drivers/mm/zsmalloc.ko",
+    "drivers/block/zram/zram.ko",
+    "drivers/char/sec-rng.ko",
+]
+BZL
+GKI_MODULES="$SOURCE_ROOT/kernel-6.6/modules.bzl"
+cat > "$GKI_MODULES" <<'BZL'
+_COMMON_GKI_MODULES_LIST = [
+    "drivers/block/zram/zram.ko",
+    "kernel/kheaders.ko",
+    "mm/zsmalloc.ko",
+]
+
+_COMMON_UNPROTECTED_MODULES_LIST = [
+    "drivers/block/zram/zram.ko",
+    "mm/zsmalloc.ko",
+]
+BZL
+
 export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
-KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
+BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" \
+    KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq 'path="../kernel-6.6"' \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml"
@@ -121,6 +147,9 @@ grep -Fxq 'BRANCH=majesty' \
 grep -Fq 'content.append("BRANCH=majesty")' "$MGK_RULES"
 grep -Fxq -- '--config=stamp' "$SOURCE_ROOT/bazel.args"
 grep -Fxq -- '--nokleaf_localversion' "$SOURCE_ROOT/bazel.args"
+grep -Fq -- "--disk_cache=$TMP_DIR/bazel-disk-cache" "$SOURCE_ROOT/bazel.args"
+grep -Fq -- "--repository_cache=$SOURCE_ROOT/out/target/product/a14xm/obj/KLEAF_OBJ/bazel/repository-cache" \
+    "$SOURCE_ROOT/bazel.args"
 
 mkdir -p "$SOURCE_ROOT/kernel/KernelSU/kernel"
 KLEAF_OVERLAY_NAME=majesty-workflow.config \
@@ -130,7 +159,15 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config \
 [[ "$(grep -Fc "KSU_SRC=$SOURCE_ROOT/kernel/KernelSU/kernel" "$MGK_RULES")" == 2 ]]
 ! grep -q 'KCFLAGS' "$MGK_RULES"
 
-SANDBOX=0 KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
+cat > "$BUILD_OBJ/.config" <<'CONFIG'
+CONFIG_ZRAM=y
+CONFIG_ZSMALLOC=y
+CONFIG_ZRAM_WRITEBACK=y
+CONFIG_LOCALVERSION="6.6.127"
+# CONFIG_LOCALVERSION_AUTO is not set
+CONFIG
+BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" SANDBOX=0 \
+    KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq -- '--config=local --nokleaf_localversion' \
     "$SOURCE_ROOT/native-kleaf-args"
@@ -139,5 +176,15 @@ grep -Fxq "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml" \
 grep -q '^kernel image$' "$DIST/Image"
 grep -q '^6.6.127-test$' "$DIST/kernel.release"
 grep -q '^test config$' "$DIST/kernel.config"
+grep -Fq '# MAJESTY: built-in ZRAM/ZSMALLOC are supplied by vmlinux, not module staging.' "$MGK_MODULES"
+! grep -Fq '"drivers/mm/zsmalloc.ko"' "$MGK_MODULES"
+! grep -Fq '"drivers/block/zram/zram.ko"' "$MGK_MODULES"
+grep -Fq '"drivers/char/sec-rng.ko"' "$MGK_MODULES"
+grep -Fq '# MAJESTY: built-in ZRAM/ZSMALLOC are supplied by vmlinux, not module staging.' "$GKI_MODULES"
+! sed -n '/_COMMON_GKI_MODULES_LIST = \[/,/^]/p' "$GKI_MODULES" |
+    grep -Eq '"(drivers/block/zram/zram|mm/zsmalloc)\.ko"'
+grep -Fq '"kernel/kheaders.ko"' "$GKI_MODULES"
+grep -Fq '"drivers/block/zram/zram.ko"' "$GKI_MODULES" # ABI unprotected list is not a module-output request.
+grep -Fq -- "--disk_cache=$TMP_DIR/bazel-disk-cache" "$SOURCE_ROOT/native-kleaf-args"
 
 echo "Samsung KLEAF output normalization passed"
