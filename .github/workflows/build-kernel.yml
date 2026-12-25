@@ -297,11 +297,25 @@ jobs:
             mkdir -p "$path"
             if git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
               git -C "$path" remote set-url origin "$url"
+              if [[ "$revision" =~ ^[0-9a-f]{40}$ ]] &&
+                [ "$(git -C "$path" rev-parse HEAD 2>/dev/null || true)" = "$revision" ]; then
+                echo "KLEAF_PROJECT_CACHE_HIT path=$path revision=$revision"
+                return 0
+              fi
             else
               git -C "$path" init
               git -C "$path" remote add origin "$url"
             fi
-            git -C "$path" fetch --depth=1 origin "$revision"
+            local attempt=1
+            until git -C "$path" fetch --depth=1 origin "$revision"; do
+              if [ "$attempt" -ge 3 ]; then
+                echo "ERROR: Failed to fetch $revision from $url after $attempt attempts" >&2
+                return 1
+              fi
+              echo "Retrying KLEAF dependency fetch ($attempt/3): $path" >&2
+              sleep "$((attempt * 5))"
+              attempt=$((attempt + 1))
+            done
             git -C "$path" checkout --force --detach FETCH_HEAD
           }
 
