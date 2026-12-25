@@ -536,6 +536,11 @@ jobs:
           echo "SUSFS patch inspection completed."
           sed -n '1,100p' \
             out/susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch
+          echo "SUSFS path-list implementation and declarations"
+          rg -n -C 2 \
+            'sus_path|target_ino|i_uid|is_i_uid_not_allowed|LIST_HEAD' \
+            out/susfs4ksu/kernel_patches/fs/susfs.c \
+            out/susfs4ksu/kernel_patches/include/linux/susfs.h
 
       - name: Validate build scripts
         run: |
