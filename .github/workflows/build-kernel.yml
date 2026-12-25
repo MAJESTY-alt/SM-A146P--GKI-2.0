@@ -289,35 +289,7 @@ jobs:
           SOURCE_ROOT="$GITHUB_WORKSPACE/out/samsung_a146u_kernel_source"
           KERNEL_ROOT="$SOURCE_ROOT/kernel"
 
-          fetch_project() {
-            local path="$1"
-            local url="$2"
-            local revision="$3"
-
-            mkdir -p "$path"
-            if git -C "$path" rev-parse --git-dir >/dev/null 2>&1; then
-              git -C "$path" remote set-url origin "$url"
-              if [[ "$revision" =~ ^[0-9a-f]{40}$ ]] &&
-                [ "$(git -C "$path" rev-parse HEAD 2>/dev/null || true)" = "$revision" ]; then
-                echo "KLEAF_PROJECT_CACHE_HIT path=$path revision=$revision"
-                return 0
-              fi
-            else
-              git -C "$path" init
-              git -C "$path" remote add origin "$url"
-            fi
-            local attempt=1
-            until git -C "$path" fetch --depth=1 origin "$revision"; do
-              if [ "$attempt" -ge 3 ]; then
-                echo "ERROR: Failed to fetch $revision from $url after $attempt attempts" >&2
-                return 1
-              fi
-              echo "Retrying KLEAF dependency fetch ($attempt/3): $path" >&2
-              sleep "$((attempt * 5))"
-              attempt=$((attempt + 1))
-            done
-            git -C "$path" checkout --force --detach FETCH_HEAD
-          }
+          source "$GITHUB_WORKSPACE/scripts/fetch_kleaf_project.sh"
 
           # This Kleaf source directly labels build-tools files; use the
           # Android 15 release snapshot with compatible file visibility.
@@ -632,6 +604,7 @@ jobs:
           bash -n scripts/generate_optional_features_config.sh
           bash -n scripts/verify_optional_features_config.sh
           bash -n scripts/build_samsung_kleaf.sh
+          bash -n scripts/fetch_kleaf_project.sh
           bash -n scripts/susfs/ensure_finasu_fuse_dirent.sh
           bash -n scripts/susfs/prepare_susfs.sh
           python3 -m py_compile scripts/compare_kernel_configs.py scripts/tests/test_config_comparison.py
@@ -645,6 +618,7 @@ jobs:
           bash -n scripts/tests/test_source_matrix.sh
           bash -n scripts/tests/test_optional_features.sh
           bash -n scripts/tests/test_droidspaces_patch.sh
+          bash -n scripts/tests/test_fetch_kleaf_project.sh
           bash scripts/tests/test_optional_features.sh
           python3 scripts/tests/test_config_comparison.py
           bash scripts/tests/test_droidspaces_patch.sh
@@ -654,6 +628,7 @@ jobs:
           bash scripts/tests/test_kleaf_workspace_manifest.sh
           bash scripts/tests/test_anykernel_filenames.sh
           bash scripts/tests/test_source_matrix.sh
+          bash scripts/tests/test_fetch_kleaf_project.sh
 
       - name: Validate and generate optional feature configuration
         shell: bash
