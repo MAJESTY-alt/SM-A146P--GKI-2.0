@@ -331,6 +331,16 @@ jobs:
             "$KERNEL_ROOT/prebuilts/kernel-build-tools" \
             https://android.googlesource.com/kernel/prebuilts/build-tools \
             2d1afffbc5cb8b2f288fece6cfe8f770f0c8914d
+          # Kleaf's Bazel launcher expects this AOSP prebuilt at the
+          # kernel-build-tools path, but it is maintained in a separate repo.
+          fetch_project \
+            "$KERNEL_ROOT/prebuilts/bazel/linux-x86_64" \
+            https://android.googlesource.com/platform/prebuilts/bazel/linux-x86_64 \
+            5c92123af5646d469fc53ef61994f5bca0306f66
+          BAZEL_SOURCE="$KERNEL_ROOT/prebuilts/bazel/linux-x86_64/bazel"
+          BAZEL_LINK="$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
+          mkdir -p "$(dirname "$BAZEL_LINK")"
+          ln -sfn ../../../../prebuilts/bazel/linux-x86_64/bazel "$BAZEL_LINK"
           # Keep Kleaf metadata aligned with the Android 15 compiler archive.
           fetch_project \
             "$KERNEL_ROOT/prebuilts/clang/host/linux-x86" \
@@ -435,11 +445,22 @@ jobs:
             https://android.googlesource.com/platform/external/pigz \
             main-kernel-build-2024
 
-          test -x "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
-          test -x "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
-          test -f "$KERNEL_ROOT/prebuilts/clang/host/linux-x86/kleaf/clang_toolchain_repository.bzl"
-          "$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3" --version
-          "$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel" --version
+          PYTHON3="$KERNEL_ROOT/prebuilts/build-tools/path/linux-x86/python3"
+          CLANG_METADATA="$KERNEL_ROOT/prebuilts/clang/host/linux-x86/kleaf/clang_toolchain_repository.bzl"
+          [[ -x "$PYTHON3" ]] || {
+            echo "Missing executable required by Kleaf: $PYTHON3" >&2
+            exit 1
+          }
+          [[ -x "$BAZEL_SOURCE" && -x "$BAZEL_LINK" ]] || {
+            echo "Missing executable required by Kleaf: $BAZEL_SOURCE -> $BAZEL_LINK" >&2
+            exit 1
+          }
+          [[ -f "$CLANG_METADATA" ]] || {
+            echo "Missing Kleaf Clang toolchain metadata: $CLANG_METADATA" >&2
+            exit 1
+          }
+          "$PYTHON3" --version
+          "$BAZEL_LINK" --version
           echo "KLEAF dependency cache hit: ${{ steps.kleaf-tools-cache.outputs.cache-hit || 'false' }}"
           du -sh \
             "$KERNEL_ROOT/prebuilts" "$KERNEL_ROOT/external" \
