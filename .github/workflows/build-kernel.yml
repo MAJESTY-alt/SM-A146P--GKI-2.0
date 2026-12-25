@@ -337,8 +337,16 @@ jobs:
             "$KERNEL_ROOT/prebuilts/bazel/linux-x86_64" \
             https://android.googlesource.com/platform/prebuilts/bazel/linux-x86_64 \
             5c92123af5646d469fc53ef61994f5bca0306f66
-          BAZEL_SOURCE="$KERNEL_ROOT/prebuilts/bazel/linux-x86_64/bazel"
+          BAZEL_SOURCE_DIR="$KERNEL_ROOT/prebuilts/bazel/linux-x86_64"
+          BAZEL_SOURCE="$BAZEL_SOURCE_DIR/bazel"
+          BAZEL_BINARY="$BAZEL_SOURCE_DIR/bazel_nojdk-1e02f45c81bdf4ff68eb69e6ae834e56aeabcf5b-linux-x86_64"
           BAZEL_LINK="$KERNEL_ROOT/prebuilts/kernel-build-tools/bazel/linux-x86_64/bazel"
+          if [[ -f "$BAZEL_BINARY" ]]; then
+            chmod 0755 "$BAZEL_BINARY"
+            if [[ ! -x "$BAZEL_SOURCE" ]]; then
+              ln -sfn "$(basename "$BAZEL_BINARY")" "$BAZEL_SOURCE"
+            fi
+          fi
           mkdir -p "$(dirname "$BAZEL_LINK")"
           ln -sfn ../../../../prebuilts/bazel/linux-x86_64/bazel "$BAZEL_LINK"
           # Keep Kleaf metadata aligned with the Android 15 compiler archive.
@@ -469,6 +477,8 @@ jobs:
             exit 1
           }
           [[ -x "$BAZEL_SOURCE" && -x "$BAZEL_LINK" ]] || {
+            ls -ld "$BAZEL_SOURCE" "$BAZEL_BINARY" "$BAZEL_LINK" || true
+            readlink -f "$BAZEL_SOURCE" "$BAZEL_LINK" || true
             echo "Missing executable required by Kleaf: $BAZEL_SOURCE -> $BAZEL_LINK" >&2
             exit 1
           }
