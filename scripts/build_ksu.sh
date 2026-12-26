@@ -679,12 +679,15 @@ if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
     if [[ "$KSU" == "finasu" ]]; then
         [[ "$RESOLVED_GIT_VERSION" =~ ^[0-9]+$ ]] ||
             die "Invalid resolved FinaSU Git version: $RESOLVED_GIT_VERSION"
+        [[ "$RESOLVED_GIT_TAG" =~ ^[A-Za-z0-9._+-]+$ ]] ||
+            die "Invalid resolved FinaSU Git tag: $RESOLVED_GIT_TAG"
         [[ "$RESOLVED_VERSION" -eq "$((30000 + RESOLVED_GIT_VERSION))" ]] ||
             die "Resolved FinaSU version does not match its selected Git history"
         [[ "$RESOLVED_VERSION_FULL" == *"${RESOLVED_COMMIT:0:8}"* &&
            "$RESOLVED_VERSION_FULL" != *unknown* ]] ||
             die "Invalid resolved FinaSU full version: $RESOLVED_VERSION_FULL"
         KSU_GIT_VERSION="$RESOLVED_GIT_VERSION"
+        KSU_GIT_TAG="$RESOLVED_GIT_TAG"
         KSU_VERSION_FULL="$RESOLVED_VERSION_FULL"
     elif [[ "$KSU" == "next" ]]; then
         [[ "$RESOLVED_GIT_VERSION" =~ ^[0-9]+$ ]] ||

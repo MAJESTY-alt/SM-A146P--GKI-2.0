@@ -88,6 +88,8 @@ printf 'ffffffc000010000 t kernelsu_init\nffffffc000010010 B ksu_cred\n' \
     > "$TMP_DIR/System.map"
 cat > "$TMP_DIR/build.log" <<EOF
 KLEAF root version argument: $VERSION
+KLEAF root Git version argument: $GIT_VERSION
+KLEAF root Git tag argument: 9.8.7
 -- KernelSU version: $VERSION
 -- KernelSU version full: $FULL_VERSION
 EOF
@@ -97,6 +99,19 @@ bash "$ROOT/scripts/validate_6_6_127_root.sh" \
     "$SOURCE" "$INTEGRATION_ROOT/drivers/kernelsu" \
     "$TMP_DIR/kernel.config" "$TMP_DIR/Image" "$TMP_DIR/vmlinux" \
     "$TMP_DIR/System.map" "$TMP_DIR/build.log" "$FULL_VERSION"
+
+cp "$TMP_DIR/build.log" "$TMP_DIR/build.log.with-tag"
+sed -i '/KLEAF root Git tag argument:/d' "$TMP_DIR/build.log"
+if bash "$ROOT/scripts/validate_6_6_127_root.sh" \
+    finasu https://github.com/LyraVoid/FinaSU.git "$COMMIT" "$VERSION" \
+    "$SOURCE" "$INTEGRATION_ROOT/drivers/kernelsu" \
+    "$TMP_DIR/kernel.config" "$TMP_DIR/Image" "$TMP_DIR/vmlinux" \
+    "$TMP_DIR/System.map" "$TMP_DIR/build.log" "$FULL_VERSION" \
+    >/dev/null 2>&1; then
+    echo "Missing FinaSU KLEAF Git tag metadata was accepted" >&2
+    exit 1
+fi
+cp "$TMP_DIR/build.log.with-tag" "$TMP_DIR/build.log"
 
 printf '/* device_initcall(kernelsu_init); */\n' \
     > "$SOURCE/kernel/core/boot.c"

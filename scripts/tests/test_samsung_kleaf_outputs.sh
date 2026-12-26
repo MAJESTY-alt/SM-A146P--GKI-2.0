@@ -185,7 +185,7 @@ TEST_VERSION_FULL="v${TEST_VERSION_TAG}-${TEST_VERSION_SHA}@${TEST_VERSION_BRANC
 KLEAF_OVERLAY_NAME=majesty-workflow.config \
     KLEAF_KSU_VERSION="$TEST_KSU_VERSION" \
     KLEAF_KSU_GIT_VERSION="$TEST_GIT_VERSION" \
-    KLEAF_KSU_GIT_TAG="v$TEST_VERSION_TAG" \
+    KLEAF_KSU_GIT_TAG="$TEST_VERSION_TAG" \
     KLEAF_KSU_VERSION_FULL="$TEST_VERSION_FULL" \
     KLEAF_KSU_EXPECTED_SIZE2="$FINASU_MANAGER_SIGNATURE_SIZE" \
     KLEAF_KSU_EXPECTED_HASH2="$FINASU_MANAGER_SIGNATURE_HASH" \
@@ -196,7 +196,8 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 [[ "$(grep -Fc '"KSU_GIT_VERSION_VALID=1"' "$MGK_RULES")" == 2 ]]
 [[ "$(grep -Fc "\"KSU_GIT_VERSION=$TEST_GIT_VERSION\"" "$MGK_RULES")" == 2 ]]
-    [[ "$(grep -Fc '"KSU_GIT_TAG=v9.8.7"' "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc '"KSU_GIT_TAG=9.8.7"' "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc '"KSU_VERSION_TAG=9.8.7"' "$MGK_RULES")" == 2 ]]
 [[ "$(grep -Fc "\"KSU_VERSION_FULL=$TEST_VERSION_FULL\"" "$MGK_RULES")" == 2 ]]
     [[ "$(grep -Fc "\"KSU_EXPECTED_SIZE2=$FINASU_MANAGER_SIGNATURE_SIZE\"" "$MGK_RULES")" == 2 ]]
     [[ "$(grep -Fc "\"KSU_EXPECTED_HASH2=$FINASU_MANAGER_SIGNATURE_HASH\"" "$MGK_RULES")" == 2 ]]
@@ -206,13 +207,14 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config \
     KLEAF_OVERLAY_NAME=majesty-workflow.config \
         KLEAF_KSU_VERSION="$TEST_KSU_VERSION" \
         KLEAF_KSU_GIT_VERSION="$TEST_GIT_VERSION" \
-        KLEAF_KSU_GIT_TAG="v$TEST_VERSION_TAG" \
+        KLEAF_KSU_GIT_TAG="$TEST_VERSION_TAG" \
         BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
         CONFIG_ONLY=1 \
         bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
     [[ "$(grep -Fc '"KSU_GIT_VERSION_VALID=1"' "$MGK_RULES")" == 2 ]]
     [[ "$(grep -Fc "\"KSU_GIT_VERSION=$TEST_GIT_VERSION\"" "$MGK_RULES")" == 2 ]]
-    [[ "$(grep -Fc '"KSU_GIT_TAG=v9.8.7"' "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc '"KSU_GIT_TAG=9.8.7"' "$MGK_RULES")" == 2 ]]
+    ! grep -q '"KSU_VERSION_TAG=' "$MGK_RULES"
     ! grep -q '"KSU_VERSION_FULL=' "$MGK_RULES"
     ! grep -q '"KSU_EXPECTED_HASH2=' "$MGK_RULES"
 

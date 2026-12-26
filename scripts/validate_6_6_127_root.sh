@@ -104,6 +104,16 @@ grep -Eiq "$VERSION_PATTERN" "$BUILD_LOG" ||
     die "$MANAGER Kbuild did not report the expected compiled version $VERSION"
 grep -Fq "KLEAF root version argument: $VERSION" "$BUILD_LOG" ||
     die "KLEAF did not receive the expected root version argument $VERSION"
+if [[ "$MANAGER" == "finasu" ]]; then
+    GIT_VERSION="$(git -C "$SOURCE" rev-list --count HEAD)"
+    GIT_TAG="$(
+        git -C "$SOURCE" describe --tags --abbrev=0 HEAD | sed 's/^v//'
+    )"
+    grep -Fq "KLEAF root Git version argument: $GIT_VERSION" "$BUILD_LOG" ||
+        die "KLEAF did not receive FinaSU's resolved Git version"
+    grep -Fq "KLEAF root Git tag argument: $GIT_TAG" "$BUILD_LOG" ||
+        die "KLEAF did not receive FinaSU's resolved Git tag"
+fi
 [[ -n "$FULL_VERSION" ]] ||
     die "$MANAGER Kbuild did not report compiled version metadata"
 [[ "$FULL_VERSION" != *unknown* && "$FULL_VERSION" != *00000000* ]] ||

@@ -208,6 +208,9 @@ for marker in markers:
         goal_lines.append(
             "                    " + json.dumps(f"KSU_VERSION_FULL={ksu_version_full}") + ","
         )
+        goal_lines.append(
+            "                    " + json.dumps(f"KSU_VERSION_TAG={ksu_git_tag}") + ","
+        )
     if ksu_expected_size2:
         goal_lines.extend((
             "                    " + json.dumps(f"KSU_EXPECTED_SIZE2={ksu_expected_size2}") + ",",
