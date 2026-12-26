@@ -12,6 +12,7 @@ IMAGE="${8:?Missing final kernel Image}"
 VMLINUX="${9:?Missing linked vmlinux}"
 SYSTEM_MAP="${10:?Missing final System.map}"
 BUILD_LOG="${11:?Missing KLEAF build log}"
+EXPECTED_FULL_VERSION="${12:-}"
 
 die() {
     printf 'ERROR: %s\n' "$*" >&2
@@ -52,6 +53,8 @@ fi
 
 case "$MANAGER" in
     finasu)
+        [[ -n "$EXPECTED_FULL_VERSION" ]] ||
+            die "FinaSU expected full version metadata is missing"
         VERSION_PATTERN="KernelSU version:[[:space:]]+$VERSION([^0-9]|$)"
         FULL_VERSION="$(
             sed -nE 's/^.*KernelSU version full:[[:space:]]*([^[:space:]]+).*$/\1/p' \
@@ -96,6 +99,9 @@ grep -Fq "KLEAF root version argument: $VERSION" "$BUILD_LOG" ||
     die "$MANAGER Kbuild did not report compiled version metadata"
 [[ "$FULL_VERSION" != *unknown* && "$FULL_VERSION" != *00000000* ]] ||
     die "$MANAGER compiled full version is a fallback: $FULL_VERSION"
+if [[ "$MANAGER" == "finasu" && "$FULL_VERSION" != "$EXPECTED_FULL_VERSION" ]]; then
+    die "FinaSU compiled full version does not match the selected source: $FULL_VERSION"
+fi
 
 if [[ "$MANAGER" != "next" ]]; then
     [[ "$FULL_VERSION" == *"${COMMIT:0:7}"* ]] ||

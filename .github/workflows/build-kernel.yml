@@ -976,6 +976,8 @@ jobs:
 
       - name: Package AnyKernel3
         if: ${{ !inputs.config_only && hashFiles('out/dist/Image') != '' }}
+        env:
+          KERNEL_SOURCE: ${{ matrix.kernel_source }}
         run: |
           set -euo pipefail
           stage_started=$(date +%s)
@@ -994,8 +996,8 @@ jobs:
 
           test -s "out/dist/${AK3_FILENAME}"
           unzip -t "out/dist/${AK3_FILENAME}"
+          unzip -p "out/dist/${AK3_FILENAME}" Image | cmp - out/dist/Image
           if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
-            unzip -p "out/dist/${AK3_FILENAME}" Image | cmp - out/dist/Image
             unzip -p "out/dist/${AK3_FILENAME}" anykernel.sh | cmp - scripts/anykernel/anykernel.sh
           fi
 

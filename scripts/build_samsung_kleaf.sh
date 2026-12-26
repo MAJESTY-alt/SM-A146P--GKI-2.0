@@ -113,7 +113,9 @@ MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
 [[ -f "$MGK_RULES" ]] || die "Samsung KLEAF module rules are missing: $MGK_RULES"
 
 python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" \
-    "${KLEAF_KSU_VERSION:-}" <<'PY'
+    "${KLEAF_KSU_VERSION:-}" "${KLEAF_KSU_GIT_VERSION:-}" \
+    "${KLEAF_KSU_VERSION_FULL:-}" <<'PY'
+import json
 import pathlib
 import re
 import sys
@@ -122,7 +124,19 @@ rules = pathlib.Path(sys.argv[1])
 ksu_src = pathlib.Path(sys.argv[2]).resolve() if sys.argv[2] else None
 release_branch = sys.argv[3]
 ksu_version = sys.argv[4]
+ksu_git_version = sys.argv[5]
+ksu_version_full = sys.argv[6]
 text = rules.read_text()
+
+if bool(ksu_git_version) != bool(ksu_version_full):
+    raise SystemExit("FinaSU KLEAF Git version and full version must be supplied together")
+if ksu_git_version and not ksu_git_version.isdecimal():
+    raise SystemExit("FinaSU KLEAF Git version must be numeric")
+if ksu_version_full and (
+    not re.fullmatch(r"[A-Za-z0-9._/@+-]+", ksu_version_full)
+    or "@" not in ksu_version_full
+):
+    raise SystemExit("FinaSU KLEAF full version is not safe to embed")
 
 impl_start = text.find("def _mgk_build_config_impl(ctx):")
 branch_assignment = f'    content.append("BRANCH={release_branch}")\n'
@@ -149,7 +163,10 @@ for marker in markers:
     block = text[make_goals:list_end]
     block = "\n".join(
         line for line in block.split("\n")
-        if not re.match(r'^[ \t]*"KSU_(?:SRC|VERSION)=', line)
+        if not re.match(
+            r'^[ \t]*"KSU_(?:SRC|VERSION|VERSION_FULL|GIT_VERSION|GIT_VERSION_VALID)=',
+            line,
+        )
     )
     goal_lines = []
     if ksu_src:
@@ -158,6 +175,14 @@ for marker in markers:
     if ksu_version:
         goal = f'                    "KSU_VERSION={ksu_version}",'
         goal_lines.append(goal)
+    if ksu_git_version:
+        goal_lines.extend(
+            (
+                "                    " + json.dumps("KSU_GIT_VERSION_VALID=1") + ",",
+                "                    " + json.dumps(f"KSU_GIT_VERSION={ksu_git_version}") + ",",
+                "                    " + json.dumps(f"KSU_VERSION_FULL={ksu_version_full}") + ",",
+            )
+        )
     block += ("\n" if block else "") + "\n".join(goal_lines)
     text = text[:make_goals] + block + text[list_end:]
 

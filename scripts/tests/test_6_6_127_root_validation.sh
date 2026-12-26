@@ -16,12 +16,58 @@ git -C "$SOURCE" config user.name "Root integration test"
 git -C "$SOURCE" config user.email "root-validation@example.invalid"
 git -C "$SOURCE" remote add origin https://github.com/LyraVoid/FinaSU.git
 git -C "$SOURCE" add kernel/core/init.c
-git -C "$SOURCE" -c commit.gpgsign=false commit --quiet -m "Add integration fixture"
+git -C "$SOURCE" -c commit.gpgsign=false commit --quiet -m "Add initial integration fixture"
+printf 'version fixture\n' > "$SOURCE/kernel/core/version-fixture.c"
+git -C "$SOURCE" add kernel/core/version-fixture.c
+git -C "$SOURCE" -c commit.gpgsign=false commit --quiet -m "Add second integration fixture"
+git -C "$SOURCE" tag v9.8.7
+git -C "$SOURCE" checkout --quiet --detach v9.8.7
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
 ln -s "$SOURCE/kernel" "$INTEGRATION_ROOT/drivers/kernelsu"
 
-VERSION=33457
-FULL_VERSION="v2.2.0-${COMMIT:0:8}@HEAD"
+MANAGER_INFO="$(
+    KERNEL_DIR="$TMP_DIR" bash "$ROOT/scripts/resolve_manager_version.sh" \
+        "$TMP_DIR" finasu
+)"
+VERSION=""
+GIT_VERSION=""
+FULL_VERSION=""
+while IFS='=' read -r key value; do
+    case "$key" in
+        ROOT_VERSION) VERSION="$value" ;;
+        ROOT_GIT_VERSION) GIT_VERSION="$value" ;;
+        ROOT_VERSION_FULL) FULL_VERSION="$value" ;;
+    esac
+done <<< "$MANAGER_INFO"
+[[ "$GIT_VERSION" == "$(git -C "$SOURCE" rev-list --count HEAD)" ]]
+[[ "$VERSION" -eq "$((30000 + GIT_VERSION))" ]]
+[[ "$FULL_VERSION" == "v9.8.7-${COMMIT:0:8}@HEAD" ]]
+
+cat > "$TMP_DIR/final-version.mk" <<'MAKE'
+ifdef KSU_GIT_VERSION_VALID
+$(eval KSU_VERSION=$(shell expr 30000 + $(KSU_GIT_VERSION)))
+$(info -- KernelSU version: $(KSU_VERSION))
+KSU_VERSION_FULL := v0.0.0-00000000@unknown
+$(info -- KernelSU version full: $(KSU_VERSION_FULL))
+else
+$(warning KSU_GIT_VERSION not defined!)
+KSU_VERSION := 16
+KSU_VERSION_FULL := v0.0.0-00000000@unknown
+$(info -- KernelSU version: $(KSU_VERSION))
+$(info -- KernelSU version full: $(KSU_VERSION_FULL))
+endif
+all:
+	@:
+MAKE
+KBUILD_OUTPUT="$(
+    make --no-print-directory -f "$TMP_DIR/final-version.mk" \
+        KSU_GIT_VERSION_VALID=1 KSU_GIT_VERSION="$GIT_VERSION" \
+        KSU_VERSION="$VERSION" KSU_VERSION_FULL="$FULL_VERSION"
+)"
+grep -Fxq -- "-- KernelSU version: $VERSION" <<< "$KBUILD_OUTPUT"
+grep -Fxq -- "-- KernelSU version full: $FULL_VERSION" <<< "$KBUILD_OUTPUT"
+! grep -Fq 'KSU_GIT_VERSION not defined' <<< "$KBUILD_OUTPUT"
+
 printf 'CONFIG_KSU=y\n' > "$TMP_DIR/kernel.config"
 printf 'kernel image %s\n' "$FULL_VERSION" > "$TMP_DIR/Image"
 printf 'linked vmlinux %s\n' "$FULL_VERSION" > "$TMP_DIR/vmlinux"
@@ -36,13 +82,14 @@ bash "$ROOT/scripts/validate_6_6_127_root.sh" \
     finasu https://github.com/LyraVoid/FinaSU.git "$COMMIT" "$VERSION" \
     "$SOURCE" "$INTEGRATION_ROOT/drivers/kernelsu" \
     "$TMP_DIR/kernel.config" "$TMP_DIR/Image" "$TMP_DIR/vmlinux" \
-    "$TMP_DIR/System.map" "$TMP_DIR/build.log"
+    "$TMP_DIR/System.map" "$TMP_DIR/build.log" "$FULL_VERSION"
 
 if bash "$ROOT/scripts/validate_6_6_127_root.sh" \
     finasu https://github.com/LyraVoid/FinaSU.git "$COMMIT" 16 \
     "$SOURCE" "$INTEGRATION_ROOT/drivers/kernelsu" \
     "$TMP_DIR/kernel.config" "$TMP_DIR/Image" "$TMP_DIR/vmlinux" \
-    "$TMP_DIR/System.map" "$TMP_DIR/build.log" >/dev/null 2>&1; then
+    "$TMP_DIR/System.map" "$TMP_DIR/build.log" "$FULL_VERSION" \
+    >/dev/null 2>&1; then
     echo "Fallback version was accepted by root integration validation" >&2
     exit 1
 fi
@@ -52,7 +99,8 @@ if bash "$ROOT/scripts/validate_6_6_127_root.sh" \
     finasu https://github.com/LyraVoid/FinaSU.git "$COMMIT" "$VERSION" \
     "$SOURCE" "$INTEGRATION_ROOT/drivers/kernelsu-copy" \
     "$TMP_DIR/kernel.config" "$TMP_DIR/Image" "$TMP_DIR/vmlinux" \
-    "$TMP_DIR/System.map" "$TMP_DIR/build.log" >/dev/null 2>&1; then
+    "$TMP_DIR/System.map" "$TMP_DIR/build.log" "$FULL_VERSION" \
+    >/dev/null 2>&1; then
     echo "A copied manager source without Git context was accepted" >&2
     exit 1
 fi

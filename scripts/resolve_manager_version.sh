@@ -48,6 +48,8 @@ git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
 
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
 VERSION_NAME=""
+ROOT_GIT_VERSION=""
+ROOT_VERSION_FULL=""
 
 case "$FLAVOR" in
 
@@ -61,6 +63,14 @@ case "$FLAVOR" in
 
         VERSION=$((30000 + COUNT))
         VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+        ROOT_GIT_VERSION="$COUNT"
+        VERSION_TAG="$(
+            git -C "$SOURCE" describe --tags --abbrev=0 HEAD 2>/dev/null |
+                sed 's/^v//' || true
+        )"
+        VERSION_SHA="$(git -C "$SOURCE" rev-parse --short=8 HEAD)"
+        VERSION_BRANCH="$(git -C "$SOURCE" rev-parse --abbrev-ref HEAD)"
+        ROOT_VERSION_FULL="v${VERSION_TAG:-unknown}-${VERSION_SHA}@${VERSION_BRANCH}"
 
         echo "FinaSU commit count: $COUNT" >&2
         echo "FinaSU Manager/kernel version: $VERSION" >&2
@@ -329,3 +339,7 @@ echo "ROOT_LABEL=$LABEL"
 echo "ROOT_VERSION=$VERSION"
 echo "ROOT_VERSION_NAME=$VERSION_NAME"
 echo "ROOT_COMMIT=$COMMIT"
+if [[ "$FLAVOR" == "finasu" ]]; then
+    echo "ROOT_GIT_VERSION=$ROOT_GIT_VERSION"
+    echo "ROOT_VERSION_FULL=$ROOT_VERSION_FULL"
+fi
