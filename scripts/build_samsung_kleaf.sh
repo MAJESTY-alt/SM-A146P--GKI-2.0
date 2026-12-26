@@ -112,13 +112,16 @@ printf 'BRANCH=%s\n' "$RELEASE_BRANCH" > "$BUILD_CONFIG_OVERLAY"
 MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
 [[ -f "$MGK_RULES" ]] || die "Samsung KLEAF module rules are missing: $MGK_RULES"
 
-python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" <<'PY'
+python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" \
+    "${KLEAF_KSU_VERSION:-}" <<'PY'
 import pathlib
+import re
 import sys
 
 rules = pathlib.Path(sys.argv[1])
 ksu_src = pathlib.Path(sys.argv[2]).resolve() if sys.argv[2] else None
 release_branch = sys.argv[3]
+ksu_version = sys.argv[4]
 text = rules.read_text()
 
 impl_start = text.find("def _mgk_build_config_impl(ctx):")
@@ -129,24 +132,34 @@ if branch_assignment not in text:
         raise SystemExit("MGK build-config implementation structure changed")
     text = text[:branch_position] + branch_assignment + text[branch_position:]
 
-if ksu_src:
-    markers = (
-        'name = "{}_kernel_aarch64.{}".format(name, build),',
-        'name = "{}.{}".format(name, build),',
+markers = (
+    'name = "{}_kernel_aarch64.{}".format(name, build),',
+    'name = "{}.{}".format(name, build),',
+)
+for marker in markers:
+    target = text.find(marker)
+    if target < 0:
+        raise SystemExit(f"KLEAF kernel target not found: {marker}")
+    make_goals = text.find("make_goals = [", target)
+    if make_goals < 0:
+        raise SystemExit(f"KLEAF make_goals not found after: {marker}")
+    list_end = text.find("\n                ],", make_goals)
+    if list_end < 0:
+        raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
+    block = text[make_goals:list_end]
+    block = "\n".join(
+        line for line in block.split("\n")
+        if not re.match(r'^[ \t]*"KSU_(?:SRC|VERSION)=', line)
     )
-    for marker in markers:
-        target = text.find(marker)
-        if target < 0:
-            raise SystemExit(f"KLEAF kernel target not found: {marker}")
-        make_goals = text.find("make_goals = [", target)
-        if make_goals < 0:
-            raise SystemExit(f"KLEAF make_goals not found after: {marker}")
-        list_end = text.find("\n                ],", make_goals)
-        if list_end < 0:
-            raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
+    goal_lines = []
+    if ksu_src:
         goal = f'                    "KSU_SRC={ksu_src}",'
-        if goal not in text[make_goals:list_end]:
-            text = text[:list_end] + "\n" + goal + text[list_end:]
+        goal_lines.append(goal)
+    if ksu_version:
+        goal = f'                    "KSU_VERSION={ksu_version}",'
+        goal_lines.append(goal)
+    block += ("\n" if block else "") + "\n".join(goal_lines)
+    text = text[:make_goals] + block + text[list_end:]
 
 rules.write_text(text)
 PY
@@ -249,9 +262,12 @@ else
     KLEAF_BUILD_STARTED=$SECONDS
     (
         cd "$SOURCE_ROOT/kernel"
+        if [[ -n "${KLEAF_KSU_VERSION:-}" ]]; then
+            printf 'KLEAF root version argument: %s\n' "$KLEAF_KSU_VERSION"
+        fi
         SANDBOX=1 SANDBOX_ARGS="$NATIVE_KLEAF_ARGS" \
             "$DEVICE_MODULES_DIR/build.sh"
-    )
+    ) 2>&1 | tee "$DIST/kleaf-build.log"
     report_stage "KLEAF compile, link/BTF, and module staging" \
         "$((SECONDS - KLEAF_BUILD_STARTED))"
 
