@@ -103,7 +103,7 @@ log() {
 }
 
 report_stage() {
-    printf 'BUILD_STAGE name="%s" duration_seconds=%s\n' "$1" "$2"
+    bash "$ROOT/scripts/record_build_stage.sh" "$1" "$2"
 }
 
 report_exit() {

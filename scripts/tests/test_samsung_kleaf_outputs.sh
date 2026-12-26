@@ -131,6 +131,7 @@ BZL
 
 export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
 BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" \
+BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
     KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq 'path="../kernel-6.6"' \
@@ -148,12 +149,13 @@ grep -Fq 'content.append("BRANCH=majesty")' "$MGK_RULES"
 grep -Fxq -- '--config=stamp' "$SOURCE_ROOT/bazel.args"
 grep -Fxq -- '--nokleaf_localversion' "$SOURCE_ROOT/bazel.args"
 grep -Fq -- "--disk_cache=$TMP_DIR/bazel-disk-cache" "$SOURCE_ROOT/bazel.args"
-grep -Fq -- "--repository_cache=$SOURCE_ROOT/out/target/product/a14xm/obj/KLEAF_OBJ/bazel/repository-cache" \
+grep -Fq -- "--repository_cache=$TMP_DIR/bazel-repository-cache" \
     "$SOURCE_ROOT/bazel.args"
 
 mkdir -p "$SOURCE_ROOT/kernel/KernelSU/kernel"
 KLEAF_OVERLAY_NAME=majesty-workflow.config \
     KLEAF_KSU_SRC="$SOURCE_ROOT/kernel/KernelSU/kernel" \
+    BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
     CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 [[ "$(grep -Fc "KSU_SRC=$SOURCE_ROOT/kernel/KernelSU/kernel" "$MGK_RULES")" == 2 ]]
@@ -166,7 +168,9 @@ CONFIG_ZRAM_WRITEBACK=y
 CONFIG_LOCALVERSION="6.6.127"
 # CONFIG_LOCALVERSION_AUTO is not set
 CONFIG
-BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" SANDBOX=0 \
+BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" \
+BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
+SANDBOX=0 \
     KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq -- '--config=local --nokleaf_localversion' \
@@ -186,5 +190,7 @@ grep -Fq '# MAJESTY: built-in ZRAM/ZSMALLOC are supplied by vmlinux, not module 
 grep -Fq '"kernel/kheaders.ko"' "$GKI_MODULES"
 grep -Fq '"drivers/block/zram/zram.ko"' "$GKI_MODULES" # ABI unprotected list is not a module-output request.
 grep -Fq -- "--disk_cache=$TMP_DIR/bazel-disk-cache" "$SOURCE_ROOT/native-kleaf-args"
+grep -Fq -- "--repository_cache=$TMP_DIR/bazel-repository-cache" "$SOURCE_ROOT/native-kleaf-args"
+grep -Eq -- '--jobs=[0-9]+' "$SOURCE_ROOT/native-kleaf-args"
 
 echo "Samsung KLEAF output normalization passed"

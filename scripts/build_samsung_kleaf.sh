@@ -7,6 +7,7 @@ SOURCE_ROOT="${1:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 BUILD_OBJ="${2:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 DIST="${3:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 SOURCE_ROOT="$(cd "$SOURCE_ROOT" && pwd)"
+BAZEL_REPOSITORY_CACHE="${BAZEL_REPOSITORY_CACHE:-$ROOT/out/bazel-repository-cache}"
 DEVICE_MODULES_DIR="kernel_device_modules-6.6"
 PROJECT="mgk_64_k66"
 MODE="user"
@@ -25,7 +26,7 @@ die() {
 }
 
 report_stage() {
-    printf 'BUILD_STAGE name="%s" duration_seconds=%s\n' "$1" "$2"
+    bash "$ROOT/scripts/record_build_stage.sh" "$1" "$2"
 }
 
 [[ -s "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/kernel/configs/$OVERLAY" ]] ||
@@ -152,6 +153,7 @@ PY
 
 mkdir -p "$BUILD_OBJ" "$DIST"
 
+CONFIG_GENERATION_STARTED=$SECONDS
 (
     cd "$SOURCE_ROOT/kernel"
     python3 "$DEVICE_MODULES_DIR/scripts/gen_build_config.py" \
@@ -162,6 +164,7 @@ mkdir -p "$BUILD_OBJ" "$DIST"
         -m "$MODE" \
         -o "$BUILD_CONFIG_REL"
 )
+report_stage "KLEAF build config generation" "$((SECONDS - CONFIG_GENERATION_STARTED))"
 
 export DEVICE_MODULES_DIR
 export BUILD_CONFIG="$BUILD_CONFIG_REL"
@@ -194,12 +197,13 @@ if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
             "--//build/bazel_mgk_rules:kernel_version=${KERNEL_VERSION_NUM}"
         )
         if [[ -n "${BAZEL_DISK_CACHE:-}" ]]; then
-            mkdir -p "$BAZEL_DISK_CACHE" "$KLEAF_OUT/bazel/repository-cache"
+            mkdir -p "$BAZEL_DISK_CACHE"
             BAZEL_ARGS+=(
                 "--disk_cache=$BAZEL_DISK_CACHE"
-                "--repository_cache=$KLEAF_OUT/bazel/repository-cache"
             )
         fi
+        mkdir -p "$BAZEL_REPOSITORY_CACHE"
+        BAZEL_ARGS+=("--repository_cache=$BAZEL_REPOSITORY_CACHE")
         CONFIG_TARGET="//$DEVICE_MODULES_DIR:${PROJECT}_kernel_aarch64.${MODE}_config"
 
         ./tools/bazel "${BAZEL_OUT_ARGS[@]}" build \
@@ -230,10 +234,13 @@ else
     KLEAF_SETUP_STARTED=$SECONDS
     NATIVE_KLEAF_ARGS="${SANDBOX_ARGS:-}"
     if [[ -n "${BAZEL_DISK_CACHE:-}" ]]; then
-        mkdir -p "$BAZEL_DISK_CACHE" "$KLEAF_OUT/bazel/repository-cache"
+        mkdir -p "$BAZEL_DISK_CACHE"
         NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--disk_cache=$BAZEL_DISK_CACHE"
-        NATIVE_KLEAF_ARGS="$NATIVE_KLEAF_ARGS --repository_cache=$KLEAF_OUT/bazel/repository-cache"
     fi
+    mkdir -p "$BAZEL_REPOSITORY_CACHE"
+    NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--repository_cache=$BAZEL_REPOSITORY_CACHE"
+    KLEAF_JOBS="${KLEAF_JOBS:-$(nproc)}"
+    NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--jobs=$KLEAF_JOBS"
     if [[ "${SANDBOX:-1}" == "0" ]]; then
         NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--config=local"
     fi
