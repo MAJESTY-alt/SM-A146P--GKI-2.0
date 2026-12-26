@@ -353,13 +353,10 @@ setup_builtin() {
     remove_builtin
 
     if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
-        if [[ "$KSU" == "bakasu" ]]; then
-            KSU_KERNEL_RELATIVE="$(realpath --relative-to="$KERNEL_DIR/drivers" "$KSU_SRC/kernel")"
-            ln -sfn "$KSU_KERNEL_RELATIVE" "$KERNEL_DIR/drivers/kernelsu"
-        else
-            cp -a "$KSU_SRC/kernel" "$KERNEL_DIR/drivers/kernelsu"
-            : > "$KERNEL_DIR/drivers/kernelsu/.majesty-kernelsu-copy"
-        fi
+        # kernel-6.6 is a local repository in KLEAF's manifest, so keep this
+        # relative link inside that repository for sandboxed source discovery.
+        bash "$ROOT/scripts/ensure_manager_kernel_link.sh" \
+            "$KERNEL_DIR/drivers/kernelsu" "$KSU_SRC/kernel"
     else
         KSU_KERNEL_RELATIVE="$(realpath --relative-to="$KERNEL_DIR/drivers" "$KSU_SRC/kernel")"
         ln -sfn "$KSU_KERNEL_RELATIVE" "$KERNEL_DIR/drivers/kernelsu"
@@ -412,6 +409,8 @@ CURRENT_STAGE="root-manager source preparation"
 KSU_SRC=""
 KSU_VERSION="none"
 KSU_COMMIT="none"
+KSU_GIT_VERSION=""
+KSU_VERSION_FULL=""
 SUKISU_VERSION_CODE=""
 KAZESU_VERSION_CODE=""
 
@@ -510,6 +509,11 @@ case "$KSU" in
             FINASU_DIR="$KSU_SRC" \
                 "$KSU_SRC/kernel/setup.sh" --dir "$KSU_SRC"
         )
+
+        if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            bash "$ROOT/scripts/ensure_manager_kernel_link.sh" \
+                "$KERNEL_DIR/drivers/kernelsu" "$KSU_SRC/kernel"
+        fi
 
         HOOKS_ACTIVE=1
         ;;
@@ -649,11 +653,15 @@ if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
     RESOLVED_LABEL=""
     RESOLVED_VERSION=""
     RESOLVED_COMMIT=""
+    RESOLVED_GIT_VERSION=""
+    RESOLVED_VERSION_FULL=""
     while IFS='=' read -r key value; do
         case "$key" in
             ROOT_LABEL) RESOLVED_LABEL="$value" ;;
             ROOT_VERSION) RESOLVED_VERSION="$value" ;;
             ROOT_COMMIT) RESOLVED_COMMIT="$value" ;;
+            ROOT_GIT_VERSION) RESOLVED_GIT_VERSION="$value" ;;
+            ROOT_VERSION_FULL) RESOLVED_VERSION_FULL="$value" ;;
         esac
     done <<< "$MANAGER_INFO"
     [[ "$RESOLVED_LABEL" == "$EXPECTED_ROOT_LABEL" ]] ||
@@ -662,6 +670,17 @@ if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
         die "Invalid resolved $KSU version: $RESOLVED_VERSION"
     [[ "$RESOLVED_COMMIT" == "$(git -C "$KSU_SRC" rev-parse HEAD)" ]] ||
         die "$KSU resolved commit does not match the source checkout"
+    if [[ "$KSU" == "finasu" ]]; then
+        [[ "$RESOLVED_GIT_VERSION" =~ ^[0-9]+$ ]] ||
+            die "Invalid resolved FinaSU Git version: $RESOLVED_GIT_VERSION"
+        [[ "$RESOLVED_VERSION" -eq "$((30000 + RESOLVED_GIT_VERSION))" ]] ||
+            die "Resolved FinaSU version does not match its selected Git history"
+        [[ "$RESOLVED_VERSION_FULL" == *"${RESOLVED_COMMIT:0:8}"* &&
+           "$RESOLVED_VERSION_FULL" != *unknown* ]] ||
+            die "Invalid resolved FinaSU full version: $RESOLVED_VERSION_FULL"
+        KSU_GIT_VERSION="$RESOLVED_GIT_VERSION"
+        KSU_VERSION_FULL="$RESOLVED_VERSION_FULL"
+    fi
 
     KSU_VERSION="$RESOLVED_VERSION"
     KSU_COMMIT="$RESOLVED_COMMIT"
@@ -1055,8 +1074,14 @@ if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
 else
     KLEAF_KSU_SRC=""
     KLEAF_KSU_VERSION=""
+    KLEAF_KSU_GIT_VERSION=""
+    KLEAF_KSU_VERSION_FULL=""
     if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
         KLEAF_KSU_VERSION="$KSU_VERSION"
+    fi
+    if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" == "finasu" ]]; then
+        KLEAF_KSU_GIT_VERSION="$KSU_GIT_VERSION"
+        KLEAF_KSU_VERSION_FULL="$KSU_VERSION_FULL"
     fi
     if [[ "$KERNEL_SOURCE" == "6.6.127" &&
           ( "$KSU" == "kazesu" || "$KSU" == "bakasu" ) ]]; then
@@ -1066,6 +1091,8 @@ else
     KLEAF_OVERLAY_NAME="majesty-workflow.config" \
         KLEAF_KSU_SRC="$KLEAF_KSU_SRC" \
         KLEAF_KSU_VERSION="$KLEAF_KSU_VERSION" \
+        KLEAF_KSU_GIT_VERSION="$KLEAF_KSU_GIT_VERSION" \
+        KLEAF_KSU_VERSION_FULL="$KLEAF_KSU_VERSION_FULL" \
         CONFIG_ONLY=0 \
         bash "$ROOT/scripts/build_samsung_kleaf.sh" \
             "$SAMSUNG_SOURCE_DIR" "$BUILD_OBJ" "$DIST"
@@ -1081,7 +1108,7 @@ else
             "$KSU" "$EXPECTED_KSU_REPO" "$KSU_COMMIT" "$KSU_VERSION" \
             "$KSU_SRC" "$KERNEL_DIR/drivers/kernelsu" \
             "$DIST/kernel.config" "$DIST/Image" "$VMLINUX" "$DIST/System.map" \
-            "$DIST/kleaf-build.log"
+            "$DIST/kleaf-build.log" "$KSU_VERSION_FULL"
     fi
 fi
 
