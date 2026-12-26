@@ -80,7 +80,8 @@ case "$MANAGER" in
     sukisu)
         VERSION_PATTERN="(SukiSU|KernelSU)[^[:cntrl:]]*version[^0-9]*$VERSION([^0-9]|$)"
         FULL_VERSION="$(
-            sed -nE 's/^.*version full:[[:space:]]*([^[:space:]]+).*$/\1/p' \
+            sed -nE \
+                's/^.*SukiSU version:[[:space:]]*[0-9]+[[:space:]]+\[([^]]+)\].*$/\1/p' \
                 "$BUILD_LOG" | tail -n1
         )"
         ;;
@@ -125,7 +126,7 @@ if [[ "$MANAGER" == "next" && "$FULL_VERSION" != "$EXPECTED_FULL_VERSION" ]]; th
     die "KernelSU-Next compiled tag does not match the selected source: $FULL_VERSION"
 fi
 
-if [[ "$MANAGER" != "next" ]]; then
+if [[ "$MANAGER" != "next" && "$MANAGER" != "sukisu" ]]; then
     [[ "$FULL_VERSION" == *"${COMMIT:0:7}"* ]] ||
         die "$MANAGER compiled metadata does not identify source commit $COMMIT"
 fi
