@@ -33,9 +33,10 @@ ACTUAL_REPOSITORY="$(git -C "$SOURCE" remote get-url origin)"
     die "Built-in manager integration is not a source symlink"
 [[ "$(realpath "$INTEGRATION")" == "$(realpath "$SOURCE/kernel")" ]] ||
     die "Built-in manager integration does not point at the resolved checkout"
-grep -Eq 'module_init[[:space:]]*\([[:space:]]*kernelsu_init[[:space:]]*\)' \
-    "$SOURCE/kernel/core/init.c" ||
-    die "$MANAGER source has no built-in kernelsu_init registration"
+INIT_REGISTRATION="$(
+    bash "$(dirname "$0")/check_manager_init_registration.sh" "$SOURCE/kernel"
+)" || die "$MANAGER source has no built-in kernelsu_init registration"
+printf 'Expected initialization registration: %s\n' "$INIT_REGISTRATION"
 
 grep -Fxq 'CONFIG_KSU=y' "$CONFIG" ||
     die "The final config does not enable built-in CONFIG_KSU"
@@ -44,6 +45,14 @@ for artifact in "$IMAGE" "$VMLINUX" "$SYSTEM_MAP" "$BUILD_LOG"; do
 done
 grep -Eq '[[:space:]][tT][[:space:]]kernelsu_init$' "$SYSTEM_MAP" ||
     die "The linked kernel has no kernelsu_init symbol"
+grep -Eq '[[:space:]][bBdDgGrR][[:space:]]ksu_cred$' "$SYSTEM_MAP" ||
+    die "The linked kernel has no ksu_cred symbol"
+nm -A --defined-only "$VMLINUX" |
+    awk '$NF == "kernelsu_init" { found = 1 } END { exit !found }' ||
+    die "The linked vmlinux has no defined kernelsu_init symbol"
+nm -A --defined-only "$VMLINUX" |
+    awk '$NF == "ksu_cred" { found = 1 } END { exit !found }' ||
+    die "The linked vmlinux has no defined ksu_cred symbol"
 
 if grep -Eiq \
     'KSU_GIT_VERSION not defined|version fallback|v0\.0\.0-00000000@unknown|unknown@unknown' \
@@ -102,6 +111,9 @@ grep -Fq "KLEAF root version argument: $VERSION" "$BUILD_LOG" ||
 if [[ "$MANAGER" == "finasu" && "$FULL_VERSION" != "$EXPECTED_FULL_VERSION" ]]; then
     die "FinaSU compiled full version does not match the selected source: $FULL_VERSION"
 fi
+if [[ "$MANAGER" == "next" && "$FULL_VERSION" != "$EXPECTED_FULL_VERSION" ]]; then
+    die "KernelSU-Next compiled tag does not match the selected source: $FULL_VERSION"
+fi
 
 if [[ "$MANAGER" != "next" ]]; then
     [[ "$FULL_VERSION" == *"${COMMIT:0:7}"* ]] ||
@@ -111,6 +123,12 @@ grep -aFq -- "$FULL_VERSION" "$VMLINUX" ||
     die "$MANAGER compiled full version is absent from linked vmlinux"
 grep -aFq -- "$FULL_VERSION" "$IMAGE" ||
     die "$MANAGER compiled full version is absent from the final Image"
+if [[ "$MANAGER" == "next" ]]; then
+    grep -Fq "KLEAF root Git version argument: $((VERSION - 30000))" "$BUILD_LOG" ||
+        die "KLEAF did not receive KernelSU-Next's resolved Git version"
+    grep -Fq "KLEAF root Git tag argument: $EXPECTED_FULL_VERSION" "$BUILD_LOG" ||
+        die "KLEAF did not receive KernelSU-Next's resolved tag"
+fi
 
 printf '%s\n' "$FULL_VERSION" > "$(dirname "$IMAGE")/root-manager-full-version.txt"
 printf '6.6.127 root integration validated: manager=%s repository=%s commit=%s version=%s full=%s\n' \

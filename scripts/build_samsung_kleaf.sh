@@ -114,7 +114,10 @@ MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
 
 python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" \
     "${KLEAF_KSU_VERSION:-}" "${KLEAF_KSU_GIT_VERSION:-}" \
-    "${KLEAF_KSU_VERSION_FULL:-}" <<'PY'
+    "${KLEAF_KSU_VERSION_FULL:-}" "${KLEAF_KSU_GIT_TAG:-}" \
+    "${KLEAF_KSU_EXPECTED_SIZE2:-}" "${KLEAF_KSU_EXPECTED_HASH2:-}" \
+    "${KLEAF_KSU_SECOND_SIGNATURE_RELEASE:-}" \
+    "${KLEAF_KSU_MANAGER_PACKAGE:-}" <<'PY'
 import json
 import pathlib
 import re
@@ -126,17 +129,36 @@ release_branch = sys.argv[3]
 ksu_version = sys.argv[4]
 ksu_git_version = sys.argv[5]
 ksu_version_full = sys.argv[6]
+ksu_git_tag = sys.argv[7]
+ksu_expected_size2 = sys.argv[8]
+ksu_expected_hash2 = sys.argv[9]
+ksu_second_signature_release = sys.argv[10]
+ksu_manager_package = sys.argv[11]
 text = rules.read_text()
 
-if bool(ksu_git_version) != bool(ksu_version_full):
-    raise SystemExit("FinaSU KLEAF Git version and full version must be supplied together")
+if bool(ksu_git_version) != bool(ksu_git_tag):
+    raise SystemExit("KLEAF manager Git version and tag must be supplied together")
 if ksu_git_version and not ksu_git_version.isdecimal():
-    raise SystemExit("FinaSU KLEAF Git version must be numeric")
+    raise SystemExit("KLEAF manager Git version must be numeric")
+if ksu_git_tag and not re.fullmatch(r"[A-Za-z0-9._/@+-]+", ksu_git_tag):
+    raise SystemExit("KLEAF manager Git tag is not safe to embed")
 if ksu_version_full and (
     not re.fullmatch(r"[A-Za-z0-9._/@+-]+", ksu_version_full)
     or "@" not in ksu_version_full
 ):
     raise SystemExit("FinaSU KLEAF full version is not safe to embed")
+if bool(ksu_expected_size2) != bool(ksu_expected_hash2):
+    raise SystemExit("KLEAF second manager signature size and hash must be supplied together")
+if ksu_expected_size2 and not re.fullmatch(r"0x[0-9a-fA-F]+", ksu_expected_size2):
+    raise SystemExit("KLEAF second manager signature size must be hexadecimal")
+if ksu_expected_hash2 and not re.fullmatch(r"[0-9a-f]{64}", ksu_expected_hash2):
+    raise SystemExit("KLEAF second manager signature hash must be lowercase SHA-256")
+if ksu_second_signature_release and ksu_second_signature_release != "1":
+    raise SystemExit("KLEAF second manager signature release marker must be 1")
+if ksu_second_signature_release and not ksu_expected_hash2:
+    raise SystemExit("KLEAF second manager signature release marker has no signature")
+if ksu_manager_package and not re.fullmatch(r"[A-Za-z0-9_.]+", ksu_manager_package):
+    raise SystemExit("KLEAF manager package name is not safe to embed")
 
 impl_start = text.find("def _mgk_build_config_impl(ctx):")
 branch_assignment = f'    content.append("BRANCH={release_branch}")\n'
@@ -164,7 +186,8 @@ for marker in markers:
     block = "\n".join(
         line for line in block.split("\n")
         if not re.match(
-            r'^[ \t]*"KSU_(?:SRC|VERSION|VERSION_FULL|GIT_VERSION|GIT_VERSION_VALID)=',
+            r'^[ \t]*"KSU_(?:SRC|VERSION|VERSION_FULL|GIT_VERSION|GIT_VERSION_VALID|'
+            r'GIT_TAG|EXPECTED_SIZE2|EXPECTED_HASH2|SECOND_SIGNATURE_RELEASE|MANAGER_PACKAGE)=',
             line,
         )
     )
@@ -176,12 +199,29 @@ for marker in markers:
         goal = f'                    "KSU_VERSION={ksu_version}",'
         goal_lines.append(goal)
     if ksu_git_version:
-        goal_lines.extend(
-            (
-                "                    " + json.dumps("KSU_GIT_VERSION_VALID=1") + ",",
-                "                    " + json.dumps(f"KSU_GIT_VERSION={ksu_git_version}") + ",",
-                "                    " + json.dumps(f"KSU_VERSION_FULL={ksu_version_full}") + ",",
-            )
+        goal_lines.extend((
+            "                    " + json.dumps("KSU_GIT_VERSION_VALID=1") + ",",
+            "                    " + json.dumps(f"KSU_GIT_VERSION={ksu_git_version}") + ",",
+            "                    " + json.dumps(f"KSU_GIT_TAG={ksu_git_tag}") + ",",
+        ))
+    if ksu_version_full:
+        goal_lines.append(
+            "                    " + json.dumps(f"KSU_VERSION_FULL={ksu_version_full}") + ","
+        )
+    if ksu_expected_size2:
+        goal_lines.extend((
+            "                    " + json.dumps(f"KSU_EXPECTED_SIZE2={ksu_expected_size2}") + ",",
+            "                    " + json.dumps(f"KSU_EXPECTED_HASH2={ksu_expected_hash2}") + ",",
+        ))
+    if ksu_second_signature_release:
+        goal_lines.append(
+            "                    " + json.dumps(
+                f"KSU_SECOND_SIGNATURE_RELEASE={ksu_second_signature_release}"
+            ) + ","
+        )
+    if ksu_manager_package:
+        goal_lines.append(
+            "                    " + json.dumps(f"KSU_MANAGER_PACKAGE={ksu_manager_package}") + ","
         )
     block += ("\n" if block else "") + "\n".join(goal_lines)
     text = text[:make_goals] + block + text[list_end:]
@@ -289,6 +329,10 @@ else
         cd "$SOURCE_ROOT/kernel"
         if [[ -n "${KLEAF_KSU_VERSION:-}" ]]; then
             printf 'KLEAF root version argument: %s\n' "$KLEAF_KSU_VERSION"
+        fi
+        if [[ -n "${KLEAF_KSU_GIT_VERSION:-}" ]]; then
+            printf 'KLEAF root Git version argument: %s\n' "$KLEAF_KSU_GIT_VERSION"
+            printf 'KLEAF root Git tag argument: %s\n' "$KLEAF_KSU_GIT_TAG"
         fi
         SANDBOX=1 SANDBOX_ARGS="$NATIVE_KLEAF_ARGS" \
             "$DEVICE_MODULES_DIR/build.sh"

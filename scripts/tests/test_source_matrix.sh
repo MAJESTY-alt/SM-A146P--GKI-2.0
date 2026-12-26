@@ -43,7 +43,7 @@ grep -Fq 'KERNEL_SOURCE: ${{ matrix.kernel_source }}' "$WORKFLOW"
 grep -Fq 'if: ${{ inputs.config_only }}' "$WORKFLOW"
 grep -Fq 'pattern: SM-A146P-*.zip' "$WORKFLOW"
 grep -Fq 'merge-multiple: true' "$WORKFLOW"
-[[ "$(grep -Fc 'inputs.kernel_source' "$WORKFLOW")" -eq 1 ]]
+[[ "$(grep -Fc 'inputs.kernel_source' "$WORKFLOW")" -eq 2 ]]
 
 managers=(next finasu sukisu kazesu bakasu)
 for selection in 6.6.89 6.6.127 Both; do

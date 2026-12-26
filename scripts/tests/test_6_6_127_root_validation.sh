@@ -9,13 +9,20 @@ SOURCE="$TMP_DIR/FinaSU"
 INTEGRATION_ROOT="$TMP_DIR/kernel"
 mkdir -p "$SOURCE/kernel/core" "$INTEGRATION_ROOT/drivers"
 cat > "$SOURCE/kernel/core/init.c" <<'C'
-module_init(kernelsu_init);
+static int __init kernelsu_init(void)
+{
+    return 0;
+}
+C
+cat > "$SOURCE/kernel/core/boot.c" <<'C'
+device_initcall(kernelsu_init);
 C
 git -C "$SOURCE" init --quiet
 git -C "$SOURCE" config user.name "Root integration test"
 git -C "$SOURCE" config user.email "root-validation@example.invalid"
 git -C "$SOURCE" remote add origin https://github.com/LyraVoid/FinaSU.git
 git -C "$SOURCE" add kernel/core/init.c
+git -C "$SOURCE" add kernel/core/boot.c
 git -C "$SOURCE" -c commit.gpgsign=false commit --quiet -m "Add initial integration fixture"
 printf 'version fixture\n' > "$SOURCE/kernel/core/version-fixture.c"
 git -C "$SOURCE" add kernel/core/version-fixture.c
@@ -70,8 +77,15 @@ grep -Fxq -- "-- KernelSU version full: $FULL_VERSION" <<< "$KBUILD_OUTPUT"
 
 printf 'CONFIG_KSU=y\n' > "$TMP_DIR/kernel.config"
 printf 'kernel image %s\n' "$FULL_VERSION" > "$TMP_DIR/Image"
-printf 'linked vmlinux %s\n' "$FULL_VERSION" > "$TMP_DIR/vmlinux"
-printf 'ffffffc000010000 t kernelsu_init\n' > "$TMP_DIR/System.map"
+cat > "$TMP_DIR/vmlinux.c" <<EOF
+const char root_manager_version[] = "$FULL_VERSION";
+int kernelsu_init(void) { return 0; }
+int ksu_cred;
+int main(void) { return kernelsu_init(); }
+EOF
+cc -o "$TMP_DIR/vmlinux" "$TMP_DIR/vmlinux.c"
+printf 'ffffffc000010000 t kernelsu_init\nffffffc000010010 B ksu_cred\n' \
+    > "$TMP_DIR/System.map"
 cat > "$TMP_DIR/build.log" <<EOF
 KLEAF root version argument: $VERSION
 -- KernelSU version: $VERSION
@@ -83,6 +97,14 @@ bash "$ROOT/scripts/validate_6_6_127_root.sh" \
     "$SOURCE" "$INTEGRATION_ROOT/drivers/kernelsu" \
     "$TMP_DIR/kernel.config" "$TMP_DIR/Image" "$TMP_DIR/vmlinux" \
     "$TMP_DIR/System.map" "$TMP_DIR/build.log" "$FULL_VERSION"
+
+printf '/* device_initcall(kernelsu_init); */\n' \
+    > "$SOURCE/kernel/core/boot.c"
+if bash "$ROOT/scripts/check_manager_init_registration.sh" "$SOURCE/kernel" \
+    >/dev/null 2>&1; then
+    echo "A commented-out manager initcall was accepted" >&2
+    exit 1
+fi
 
 if bash "$ROOT/scripts/validate_6_6_127_root.sh" \
     finasu https://github.com/LyraVoid/FinaSU.git "$COMMIT" 16 \

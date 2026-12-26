@@ -169,7 +169,8 @@ jobs:
           stage_started=$(date +%s)
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev lz4 cpio dwarves \
-            python3 git curl zip unzip kmod ccache binutils-aarch64-linux-gnu openjdk-17-jdk
+            python3 git curl zip unzip kmod ccache binutils-aarch64-linux-gnu openjdk-17-jdk \
+            aapt apksigner
           mkdir -p out/logs
           BUILD_TIMINGS_FILE="$GITHUB_WORKSPACE/out/logs/build-stages.tsv" \
             bash scripts/record_build_stage.sh "System preparation" "$SYSTEM_PREPARATION_SECONDS"
@@ -664,6 +665,10 @@ jobs:
           bash -n scripts/verify_optional_features_config.sh
           bash -n scripts/build_samsung_kleaf.sh
           bash -n scripts/validate_6_6_127_root.sh
+          bash -n scripts/finasu_manager_identity.sh
+          bash -n scripts/check_manager_init_registration.sh
+          bash -n scripts/verify_finasu_manager_apk.sh
+          bash -n scripts/verify_root_artifact.sh
           bash -n scripts/fetch_kleaf_project.sh
           bash -n scripts/susfs/ensure_finasu_fuse_dirent.sh
           bash -n scripts/susfs/prepare_susfs.sh
@@ -675,6 +680,8 @@ jobs:
           bash -n scripts/resolve_anykernel_filename.sh
           bash -n scripts/tests/test_samsung_kleaf_outputs.sh
           bash -n scripts/tests/test_6_6_127_root_validation.sh
+          bash -n scripts/tests/test_next_version_resolution.sh
+          bash -n scripts/tests/test_root_artifact_audit.sh
           bash -n scripts/tests/test_finasu_susfs_fuse_dirent.sh
           bash -n scripts/tests/test_kernel_identity.sh
           bash -n scripts/tests/test_kleaf_workspace_manifest.sh
@@ -689,6 +696,8 @@ jobs:
           bash scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_samsung_kleaf_outputs.sh
           bash scripts/tests/test_6_6_127_root_validation.sh
+          bash scripts/tests/test_next_version_resolution.sh
+          bash scripts/tests/test_root_artifact_audit.sh
           bash scripts/tests/test_finasu_susfs_fuse_dirent.sh
           bash scripts/tests/test_kernel_identity.sh
           bash scripts/tests/test_kleaf_workspace_manifest.sh
@@ -910,6 +919,7 @@ jobs:
         env:
           KERNEL_SOURCE: ${{ matrix.kernel_source }}
           KERNEL_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
+          KERNEL_SOURCE_COMMIT: ${{ steps.cache-key.outputs.source_sha }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
         run: |
           set -euo pipefail
@@ -921,12 +931,20 @@ jobs:
           ROOT_LABEL=""
           ROOT_VERSION=""
           ROOT_COMMIT=""
+          ROOT_VERSION_FULL=""
+          ROOT_VERSION_NAME=""
+          ROOT_GIT_VERSION=""
+          ROOT_GIT_TAG=""
 
           while IFS='=' read -r key value; do
             case "$key" in
               ROOT_LABEL) ROOT_LABEL="$value" ;;
               ROOT_VERSION) ROOT_VERSION="$value" ;;
               ROOT_COMMIT) ROOT_COMMIT="$value" ;;
+              ROOT_VERSION_FULL) ROOT_VERSION_FULL="$value" ;;
+              ROOT_VERSION_NAME) ROOT_VERSION_NAME="$value" ;;
+              ROOT_GIT_VERSION) ROOT_GIT_VERSION="$value" ;;
+              ROOT_GIT_TAG) ROOT_GIT_TAG="$value" ;;
             esac
           done <<< "$MANAGER_INFO"
 
@@ -939,6 +957,55 @@ jobs:
             test "$ROOT_COMMIT" = "$(cat out/dist/root-manager-commit.txt)"
           fi
 
+          case "$KSU" in
+            next) ROOT_SOURCE_DIR="$KERNEL_DIR/KernelSU-Next" ;;
+            finasu)
+              if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+                ROOT_SOURCE_DIR="$KERNEL_DIR/FinaSU"
+              else
+                ROOT_SOURCE_DIR="$GITHUB_WORKSPACE/FinaSU"
+              fi
+              ;;
+            sukisu) ROOT_SOURCE_DIR="$KERNEL_DIR/SukiSU-Nova" ;;
+            kazesu) ROOT_SOURCE_DIR="$KERNEL_DIR/KernelSU" ;;
+            bakasu) ROOT_SOURCE_DIR="$KERNEL_DIR/BakaSU" ;;
+            *) echo "Unsupported root manager for metadata: $KSU" >&2; exit 1 ;;
+          esac
+
+          test "$(git -C "$ROOT_SOURCE_DIR" rev-parse HEAD)" = "$ROOT_COMMIT"
+          ROOT_REPOSITORY="$(git -C "$ROOT_SOURCE_DIR" remote get-url origin)"
+          ROOT_BRANCH="$(git -C "$ROOT_SOURCE_DIR" branch --show-current)"
+          ROOT_TAG="$(git -C "$ROOT_SOURCE_DIR" describe --tags --exact-match HEAD 2>/dev/null || true)"
+          ROOT_REF="$(git -C "$ROOT_SOURCE_DIR" describe --tags --always)"
+          ROOT_VERSION_NAME="${ROOT_VERSION_NAME:-$ROOT_REF}"
+          case "$KSU" in
+            next)
+              ROOT_FULL_VERSION="$ROOT_GIT_TAG"
+              ;;
+            finasu)
+              ROOT_FULL_VERSION="$ROOT_VERSION_FULL"
+              ;;
+            sukisu)
+              ROOT_FULL_VERSION="$(
+                sed -nE 's/^.*SukiSU version:[[:space:]]*[0-9]+[[:space:]]+\[([^]]+)\].*$/\1/p' \
+                  out/logs/build.log | tail -n1
+              )"
+              ;;
+            kazesu)
+              ROOT_FULL_VERSION="$(
+                sed -nE 's/^.*KazeSU version:[[:space:]]*[0-9]+[[:space:]]+\[([^]]+)\].*$/\1/p' \
+                  out/logs/build.log | tail -n1
+              )"
+              ;;
+            bakasu)
+              ROOT_FULL_VERSION="$(
+                sed -nE 's/^.*BakaSU version name:[[:space:]]*([^[:space:]]+).*$/\1/p' \
+                  out/logs/build.log | tail -n1
+              )"
+              ;;
+          esac
+          test -n "$ROOT_FULL_VERSION"
+
           AK3_FILENAME="$(
             bash ./scripts/resolve_anykernel_filename.sh \
               "$ROOT_LABEL" "$ROOT_VERSION" "$KREL"
@@ -948,8 +1015,28 @@ jobs:
             echo "ROOT_LABEL=$ROOT_LABEL"
             echo "ROOT_VERSION=$ROOT_VERSION"
             echo "ROOT_COMMIT=$ROOT_COMMIT"
+            echo "ROOT_VERSION_FULL=$ROOT_FULL_VERSION"
+            echo "ROOT_VERSION_NAME=$ROOT_VERSION_NAME"
+            echo "ROOT_SOURCE_DIR=$ROOT_SOURCE_DIR"
+            echo "ROOT_GIT_VERSION=$ROOT_GIT_VERSION"
+            echo "ROOT_GIT_TAG=$ROOT_GIT_TAG"
+            echo "KERNEL_SOURCE_COMMIT=$KERNEL_SOURCE_COMMIT"
             echo "AK3_FILENAME=$AK3_FILENAME"
           } >> "$GITHUB_ENV"
+
+          {
+            printf '%s\n' "$KSU" > out/dist/root-manager.txt
+            printf '%s\n' "$ROOT_REPOSITORY" > out/dist/root-manager-repository.txt
+            printf '%s\n' "$ROOT_COMMIT" > out/dist/root-manager-commit.txt
+            printf '%s\n' "$ROOT_VERSION" > out/dist/root-manager-version.txt
+            printf '%s\n' "$ROOT_FULL_VERSION" > out/dist/root-manager-full-version.txt
+            printf '%s\n' "$ROOT_VERSION_NAME" > out/dist/root-manager-version-name.txt
+            printf '%s\n' "${ROOT_BRANCH:-DETACHED}" > out/dist/root-manager-branch.txt
+            printf '%s\n' "${ROOT_TAG:-none}" > out/dist/root-manager-tag.txt
+            printf '%s\n' "$ROOT_REF" > out/dist/root-manager-ref.txt
+            printf '%s\n' "$AK3_FILENAME" > out/dist/anykernel-filename.txt
+            printf '%s\n' "$KERNEL_SOURCE_COMMIT" > out/dist/kernel-source-commit.txt
+          }
 
           echo "Root flavor: $ROOT_LABEL"
           echo "Manager version: $ROOT_VERSION"
@@ -1005,6 +1092,34 @@ jobs:
           ls -lh "out/dist/${AK3_FILENAME}"
           bash scripts/record_build_stage.sh "Packaging" "$(($(date +%s) - stage_started))"
 
+      - name: Verify root integration and packaged artifact
+        if: ${{ success() && !inputs.config_only && matrix.ksu != 'none' }}
+        env:
+          KERNEL_SOURCE: ${{ matrix.kernel_source }}
+          KERNEL_SOURCE_COMMIT: ${{ steps.cache-key.outputs.source_sha }}
+          KERNEL_RELEASE: ${{ env.KREL }}
+          ROOT_VERSION: ${{ env.ROOT_VERSION }}
+          ROOT_VERSION_FULL: ${{ env.ROOT_VERSION_FULL }}
+          ROOT_SOURCE_DIR: ${{ env.ROOT_SOURCE_DIR }}
+          AK3_FILENAME: ${{ env.AK3_FILENAME }}
+        run: |
+          set -euo pipefail
+          if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            VMLINUX="$(find -L out/samsung_a146u_kernel_source/out/target/product/a14xm/obj/KLEAF_OBJ \
+              -type f -name vmlinux -print -quit)"
+          else
+            VMLINUX="$GITHUB_WORKSPACE/out/obj/vmlinux"
+          fi
+          [[ -n "$VMLINUX" && -s "$VMLINUX" ]]
+          bash scripts/verify_root_artifact.sh \
+            "$KSU" "$KERNEL_SOURCE" "$KERNEL_SOURCE_COMMIT" "$KERNEL_RELEASE" \
+            "$ROOT_VERSION" "$ROOT_VERSION_FULL" "$ROOT_SOURCE_DIR" \
+            out/dist/kernel.config out/dist/Image "$VMLINUX" \
+            out/dist/System.map out/logs/build.log \
+            "out/dist/$AK3_FILENAME" scripts/anykernel/anykernel.sh \
+            out/dist/root-integration-audit.txt
+          cat out/dist/root-integration-audit.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Repack stock boot image
         if: ${{ !inputs.config_only && inputs.stock_boot_url != '' }}
         env:
@@ -1039,7 +1154,7 @@ jobs:
               "$(($(date +%s) - BUILD_STARTED_AT))"
 
       - name: Upload flashable AnyKernel ZIP directly
-        if: ${{ !inputs.config_only }}
+        if: ${{ success() && !inputs.config_only }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ env.AK3_FILENAME }}
@@ -1056,14 +1171,17 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-      - name: Upload 6.6.127 root integration audit
-        if: ${{ always() && !inputs.config_only && matrix.kernel_source == '6.6.127' }}
+      - name: Upload root integration audit
+        if: ${{ always() && !inputs.config_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: SM-A146P-6.6.127-${{ matrix.ksu }}-ROOT-AUDIT
+          name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-ROOT-AUDIT
           path: |
+            out/dist/root-integration-audit.txt
             out/dist/root-manager-*.txt
-            out/dist/kleaf-build.log
+            out/dist/anykernel-filename.txt
+            out/dist/kernel-source-commit.txt
+            out/logs/build.log
           if-no-files-found: warn
 
       - name: Save regular-kernel compiler cache
@@ -1260,6 +1378,9 @@ jobs:
             "$CUSTOM_RELEASE_TAG"
 
       - name: Validate release assets
+        env:
+          RELEASE_KERNEL_SOURCE: ${{ inputs.kernel_source }}
+          RELEASE_ROOT_MANAGER: ${{ inputs.ksu }}
         run: |
           set -euo pipefail
 
@@ -1268,6 +1389,26 @@ jobs:
 
           if [ "${#ASSETS[@]}" -eq 0 ]; then
             echo "::error::No kernel ZIP assets found."
+            exit 1
+          fi
+
+          case "$RELEASE_KERNEL_SOURCE" in
+            Both) kernel_count=2 ;;
+            6.6.89|6.6.127) kernel_count=1 ;;
+            *) echo "::error::Unknown requested kernel target: $RELEASE_KERNEL_SOURCE"; exit 1 ;;
+          esac
+          case "$RELEASE_ROOT_MANAGER" in
+            all) manager_count=5 ;;
+            ksun|finasu|sukisu|kazesu|bakasu|none) manager_count=1 ;;
+            *) echo "::error::Unknown requested root manager: $RELEASE_ROOT_MANAGER"; exit 1 ;;
+          esac
+          expected_assets=$((kernel_count * manager_count))
+          if [ "${#ASSETS[@]}" -ne "$expected_assets" ]; then
+            echo "::error::Expected $expected_assets flashable ZIPs, found ${#ASSETS[@]}."
+            exit 1
+          fi
+          if [ "$(printf '%s\n' "${ASSETS[@]##*/}" | sort -u | wc -l)" -ne "$expected_assets" ]; then
+            echo "::error::Release ZIP filenames are not unique."
             exit 1
           fi
 
