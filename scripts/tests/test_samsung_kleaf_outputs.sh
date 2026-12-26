@@ -133,6 +133,7 @@ export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
 BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" \
 BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
     KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
+    KLEAF_KSU_VERSION=33457 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq 'path="../kernel-6.6"' \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml"
@@ -151,6 +152,7 @@ grep -Fxq -- '--nokleaf_localversion' "$SOURCE_ROOT/bazel.args"
 grep -Fq -- "--disk_cache=$TMP_DIR/bazel-disk-cache" "$SOURCE_ROOT/bazel.args"
 grep -Fq -- "--repository_cache=$TMP_DIR/bazel-repository-cache" \
     "$SOURCE_ROOT/bazel.args"
+[[ "$(grep -Fc '"KSU_VERSION=33457"' "$MGK_RULES")" == 2 ]]
 
 mkdir -p "$SOURCE_ROOT/kernel/KernelSU/kernel"
 KLEAF_OVERLAY_NAME=majesty-workflow.config \
@@ -159,6 +161,7 @@ KLEAF_OVERLAY_NAME=majesty-workflow.config \
     CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 [[ "$(grep -Fc "KSU_SRC=$SOURCE_ROOT/kernel/KernelSU/kernel" "$MGK_RULES")" == 2 ]]
+! grep -q '"KSU_VERSION=33457"' "$MGK_RULES"
 ! grep -q 'KCFLAGS' "$MGK_RULES"
 
 cat > "$BUILD_OBJ/.config" <<'CONFIG'

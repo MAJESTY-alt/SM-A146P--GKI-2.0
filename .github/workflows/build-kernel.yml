@@ -663,6 +663,7 @@ jobs:
           bash -n scripts/generate_optional_features_config.sh
           bash -n scripts/verify_optional_features_config.sh
           bash -n scripts/build_samsung_kleaf.sh
+          bash -n scripts/validate_6_6_127_root.sh
           bash -n scripts/fetch_kleaf_project.sh
           bash -n scripts/susfs/ensure_finasu_fuse_dirent.sh
           bash -n scripts/susfs/prepare_susfs.sh
@@ -673,6 +674,7 @@ jobs:
           bash -n scripts/kernel_identity.sh
           bash -n scripts/resolve_anykernel_filename.sh
           bash -n scripts/tests/test_samsung_kleaf_outputs.sh
+          bash -n scripts/tests/test_6_6_127_root_validation.sh
           bash -n scripts/tests/test_finasu_susfs_fuse_dirent.sh
           bash -n scripts/tests/test_kernel_identity.sh
           bash -n scripts/tests/test_kleaf_workspace_manifest.sh
@@ -686,6 +688,7 @@ jobs:
           python3 scripts/tests/test_config_comparison.py
           bash scripts/tests/test_droidspaces_patch.sh
           bash scripts/tests/test_samsung_kleaf_outputs.sh
+          bash scripts/tests/test_6_6_127_root_validation.sh
           bash scripts/tests/test_finasu_susfs_fuse_dirent.sh
           bash scripts/tests/test_kernel_identity.sh
           bash scripts/tests/test_kleaf_workspace_manifest.sh
@@ -905,6 +908,7 @@ jobs:
         if: ${{ !inputs.config_only }}
         shell: bash
         env:
+          KERNEL_SOURCE: ${{ matrix.kernel_source }}
           KERNEL_DIR: ${{ matrix.kernel_source == '6.6.127' && format('{0}/out/samsung_a146u_kernel_source/kernel-6.6', github.workspace) || format('{0}/kernel-6.6', github.workspace) }}
           GENERATE_MANIFEST: ${{ inputs.generate_manifest && '1' || '0' }}
         run: |
@@ -930,6 +934,10 @@ jobs:
           test -n "$ROOT_VERSION"
           test -n "$ROOT_COMMIT"
           test -n "${KREL:-}"
+          if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            test "$ROOT_VERSION" = "$(cat out/dist/root-manager-version.txt)"
+            test "$ROOT_COMMIT" = "$(cat out/dist/root-manager-commit.txt)"
+          fi
 
           AK3_FILENAME="$(
             bash ./scripts/resolve_anykernel_filename.sh \
@@ -986,6 +994,10 @@ jobs:
 
           test -s "out/dist/${AK3_FILENAME}"
           unzip -t "out/dist/${AK3_FILENAME}"
+          if [[ "$KERNEL_SOURCE" == "6.6.127" ]]; then
+            unzip -p "out/dist/${AK3_FILENAME}" Image | cmp - out/dist/Image
+            unzip -p "out/dist/${AK3_FILENAME}" anykernel.sh | cmp - scripts/anykernel/anykernel.sh
+          fi
 
           echo "Flashable package created:"
           ls -lh "out/dist/${AK3_FILENAME}"
@@ -1041,6 +1053,16 @@ jobs:
           path: out/dist/build-manifest.txt
           if-no-files-found: error
           compression-level: 0
+
+      - name: Upload 6.6.127 root integration audit
+        if: ${{ always() && !inputs.config_only && matrix.kernel_source == '6.6.127' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: SM-A146P-6.6.127-${{ matrix.ksu }}-ROOT-AUDIT
+          path: |
+            out/dist/root-manager-*.txt
+            out/dist/kleaf-build.log
+          if-no-files-found: warn
 
       - name: Save regular-kernel compiler cache
         if: ${{ success() && !inputs.config_only && matrix.kernel_source == '6.6.89' && steps.regular-build-cache.outputs.cache-hit != 'true' }}

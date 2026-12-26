@@ -127,6 +127,38 @@ die() {
     exit 1
 }
 
+if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
+    case "$KSU" in
+        sukisu)
+            EXPECTED_KSU_REPO="https://git.nya.shirkneko.top:20003/shirkneko/SukiSU.git"
+            CONFIGURED_KSU_REPO="$KSU_REPO"
+            EXPECTED_ROOT_LABEL="SUKISU"
+            ;;
+        finasu)
+            EXPECTED_KSU_REPO="https://github.com/LyraVoid/FinaSU.git"
+            CONFIGURED_KSU_REPO="$FINASU_REPO"
+            EXPECTED_ROOT_LABEL="FINASU"
+            ;;
+        next)
+            EXPECTED_KSU_REPO="https://github.com/pershoot/KernelSU-Next.git"
+            CONFIGURED_KSU_REPO="$KSU_REPO"
+            EXPECTED_ROOT_LABEL="KSUN"
+            ;;
+        kazesu)
+            EXPECTED_KSU_REPO="https://github.com/KazeSU/KazeSU.git"
+            CONFIGURED_KSU_REPO="$KAZESU_REPO"
+            EXPECTED_ROOT_LABEL="KAZESU"
+            ;;
+        bakasu)
+            EXPECTED_KSU_REPO="https://github.com/Baka-SU/BakaSU.git"
+            CONFIGURED_KSU_REPO="$BAKASU_REPO"
+            EXPECTED_ROOT_LABEL="BAKASU"
+            ;;
+    esac
+    [[ "$CONFIGURED_KSU_REPO" == "$EXPECTED_KSU_REPO" ]] ||
+        die "Unexpected 6.6.127 $KSU repository URL: $CONFIGURED_KSU_REPO"
+fi
+
 if [ -z "$OPTIONAL_CONFIG" ]; then
     OPTIONAL_CONFIG="$OUT_DIR/optional-features.config"
     bash "$ROOT/scripts/generate_optional_features_config.sh" "$OPTIONAL_CONFIG"
@@ -590,15 +622,6 @@ if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
     log "Manager app_profile UAPI source: $APP_PROFILE_HEADER"
 fi
 
-if [[ "$KERNEL_SOURCE" == "6.6.127" &&
-      "$KSU" != "bakasu" &&
-      -L "$KERNEL_DIR/drivers/kernelsu" ]]; then
-    KSU_KERNEL_SOURCE="$(realpath "$KERNEL_DIR/drivers/kernelsu")"
-    rm "$KERNEL_DIR/drivers/kernelsu"
-    cp -a "$KSU_KERNEL_SOURCE" "$KERNEL_DIR/drivers/kernelsu"
-    : > "$KERNEL_DIR/drivers/kernelsu/.majesty-kernelsu-copy"
-fi
-
 add_kleaf_manager_include_paths
 
 if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" == "bakasu" ]]; then
@@ -606,6 +629,56 @@ if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" == "bakasu" ]]; then
         die "BakaSU KLEAF integration must remain a symlink to its submodule"
     [[ -f "$KSU_SRC/kernel/Kbuild" ]] || \
         die "BakaSU submodule kernel Kbuild is missing"
+fi
+
+if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
+    ACTUAL_KSU_REPO="$(git -C "$KSU_SRC" remote get-url origin)"
+    [[ "$ACTUAL_KSU_REPO" == "$EXPECTED_KSU_REPO" ]] ||
+        die "6.6.127 $KSU checkout origin mismatch: $ACTUAL_KSU_REPO"
+    [[ "$(git -C "$KSU_SRC" rev-parse --is-inside-work-tree)" == "true" ]] ||
+        die "6.6.127 $KSU source lost Git metadata"
+    [[ -L "$KERNEL_DIR/drivers/kernelsu" ]] ||
+        die "6.6.127 $KSU integration must retain its source symlink and Git metadata"
+    [[ "$(realpath "$KERNEL_DIR/drivers/kernelsu")" == \
+       "$(realpath "$KSU_SRC/kernel")" ]] ||
+        die "6.6.127 $KSU integration symlink does not target the resolved source"
+
+    MANAGER_INFO="$(
+        bash "$ROOT/scripts/resolve_manager_version.sh" "$ROOT" "$KSU"
+    )"
+    RESOLVED_LABEL=""
+    RESOLVED_VERSION=""
+    RESOLVED_COMMIT=""
+    while IFS='=' read -r key value; do
+        case "$key" in
+            ROOT_LABEL) RESOLVED_LABEL="$value" ;;
+            ROOT_VERSION) RESOLVED_VERSION="$value" ;;
+            ROOT_COMMIT) RESOLVED_COMMIT="$value" ;;
+        esac
+    done <<< "$MANAGER_INFO"
+    [[ "$RESOLVED_LABEL" == "$EXPECTED_ROOT_LABEL" ]] ||
+        die "Unexpected $KSU manager label: $RESOLVED_LABEL"
+    [[ "$RESOLVED_VERSION" =~ ^[0-9]+$ ]] ||
+        die "Invalid resolved $KSU version: $RESOLVED_VERSION"
+    [[ "$RESOLVED_COMMIT" == "$(git -C "$KSU_SRC" rev-parse HEAD)" ]] ||
+        die "$KSU resolved commit does not match the source checkout"
+
+    KSU_VERSION="$RESOLVED_VERSION"
+    KSU_COMMIT="$RESOLVED_COMMIT"
+    mkdir -p "$DIST"
+    printf '%s\n' "$KSU" > "$DIST/root-manager.txt"
+    printf '%s\n' "$EXPECTED_KSU_REPO" > "$DIST/root-manager-repository.txt"
+    printf '%s\n' "$KSU_COMMIT" > "$DIST/root-manager-commit.txt"
+    printf '%s\n' "$KSU_VERSION" > "$DIST/root-manager-version.txt"
+    SOURCE_BRANCH="$(git -C "$KSU_SRC" branch --show-current)"
+    printf '%s\n' "${SOURCE_BRANCH:-DETACHED}" > "$DIST/root-manager-branch.txt"
+    SOURCE_TAG="$(git -C "$KSU_SRC" describe --tags --exact-match HEAD 2>/dev/null || true)"
+    printf '%s\n' "${SOURCE_TAG:-none}" > "$DIST/root-manager-tag.txt"
+    printf '%s\n' "$(git -C "$KSU_SRC" describe --tags --always)" \
+        > "$DIST/root-manager-ref.txt"
+    log "$KSU source repository: $EXPECTED_KSU_REPO"
+    log "$KSU source commit: $KSU_COMMIT"
+    log "$KSU expected manager/kernel version: $KSU_VERSION"
 fi
 report_stage "Source preparation" "$((SECONDS - STAGE_STARTED))"
 
@@ -981,6 +1054,10 @@ if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
     report_stage "Module staging" 0
 else
     KLEAF_KSU_SRC=""
+    KLEAF_KSU_VERSION=""
+    if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
+        KLEAF_KSU_VERSION="$KSU_VERSION"
+    fi
     if [[ "$KERNEL_SOURCE" == "6.6.127" &&
           ( "$KSU" == "kazesu" || "$KSU" == "bakasu" ) ]]; then
         KLEAF_KSU_SRC="$KSU_SRC/kernel"
@@ -988,11 +1065,24 @@ else
 
     KLEAF_OVERLAY_NAME="majesty-workflow.config" \
         KLEAF_KSU_SRC="$KLEAF_KSU_SRC" \
+        KLEAF_KSU_VERSION="$KLEAF_KSU_VERSION" \
         CONFIG_ONLY=0 \
         bash "$ROOT/scripts/build_samsung_kleaf.sh" \
             "$SAMSUNG_SOURCE_DIR" "$BUILD_OBJ" "$DIST"
     report_stage "KLEAF compilation/linking/BTF/module staging/image generation" \
         "$((SECONDS - STAGE_STARTED))"
+
+    if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
+        KLEAF_OUT="$SAMSUNG_SOURCE_DIR/out/target/product/a14xm/obj/KLEAF_OBJ"
+        VMLINUX="$(find -L "$KLEAF_OUT" -type f -name vmlinux -print -quit)"
+        [[ -n "$VMLINUX" ]] || die "KLEAF did not retain the linked vmlinux for root validation"
+        [[ -s "$DIST/System.map" ]] || die "KLEAF did not provide System.map for root validation"
+        bash "$ROOT/scripts/validate_6_6_127_root.sh" \
+            "$KSU" "$EXPECTED_KSU_REPO" "$KSU_COMMIT" "$KSU_VERSION" \
+            "$KSU_SRC" "$KERNEL_DIR/drivers/kernelsu" \
+            "$DIST/kernel.config" "$DIST/Image" "$VMLINUX" "$DIST/System.map" \
+            "$DIST/kleaf-build.log"
+    fi
 fi
 
 if [[ "$KERNEL_SOURCE" == "6.6.89" ]]; then
@@ -1039,6 +1129,15 @@ if [ "${GENERATE_MANIFEST:-1}" = "1" ]; then
         fi
 
         echo "Root source revision: $KSU_COMMIT"
+        if [[ "$KERNEL_SOURCE" == "6.6.127" && "$KSU" != "none" ]]; then
+            echo "Root source repository: $(cat "$DIST/root-manager-repository.txt")"
+            echo "Root selected ref: $(cat "$DIST/root-manager-ref.txt")"
+            echo "Root source branch: $(cat "$DIST/root-manager-branch.txt")"
+            echo "Root source tag: $(cat "$DIST/root-manager-tag.txt")"
+            echo "Root expected compiled version: $KSU_VERSION"
+            echo "Root compiled full version: $(cat "$DIST/root-manager-full-version.txt")"
+            echo "Root KLEAF build log: $DIST/kleaf-build.log"
+        fi
         echo "SUSFS enabled: $SUSFS_ENABLED"
         echo "Kernel release: $RELEASE"
         echo "Kernel source revision: $(get_revision "$KERNEL_DIR")"
