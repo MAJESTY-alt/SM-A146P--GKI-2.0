@@ -1118,7 +1118,6 @@ jobs:
             out/dist/System.map out/logs/build.log \
             "out/dist/$AK3_FILENAME" scripts/anykernel/anykernel.sh \
             out/dist/root-integration-audit.txt
-          cat out/dist/root-integration-audit.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Repack stock boot image
         if: ${{ !inputs.config_only && inputs.stock_boot_url != '' }}
@@ -1171,19 +1170,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-      - name: Upload root integration audit
-        if: ${{ always() && !inputs.config_only }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-ROOT-AUDIT
-          path: |
-            out/dist/root-integration-audit.txt
-            out/dist/root-manager-*.txt
-            out/dist/anykernel-filename.txt
-            out/dist/kernel-source-commit.txt
-            out/logs/build.log
-          if-no-files-found: warn
-
       - name: Save regular-kernel compiler cache
         if: ${{ success() && !inputs.config_only && matrix.kernel_source == '6.6.89' && steps.regular-build-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -1230,7 +1216,7 @@ jobs:
             out/logs/baseline-status.txt
 
       - name: Report total build timing
-        if: always()
+        if: ${{ always() && inputs.config_only }}
         run: |
           set -euo pipefail
           total_seconds=$(($(date +%s) - BUILD_STARTED_AT))
@@ -1290,7 +1276,7 @@ jobs:
           } > out/logs/build-timing-report.txt
 
       - name: Upload build timing report
-        if: always()
+        if: ${{ always() && inputs.config_only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-TIMING-${{ github.run_number }}
