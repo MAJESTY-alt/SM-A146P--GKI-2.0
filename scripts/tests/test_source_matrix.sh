@@ -12,7 +12,7 @@ grep -Fq 'name: MAJESTY-CONFIG-INPUT-${{ matrix.kernel_source }}-${{ matrix.ksu 
 grep -Fq 'pattern: MAJESTY-CONFIG-INPUT-*' "$WORKFLOW"
 grep -Fq 'name: MAJESTY-CONFIG-AUDIT' "$WORKFLOW"
 grep -Fq 'python3 scripts/compare_kernel_configs.py' "$WORKFLOW"
-grep -Fq 'https://github.com/jonhkimreyes-prog/samsung_a146u_kernel_source.git' "$WORKFLOW"
+grep -Fq 'https://github.com/MAJESTY-alt/samsung_a146u_kernel_source.git' "$WORKFLOW"
 grep -Fq 'Restore Bazel action cache' "$WORKFLOW"
 grep -Fq 'restore-keys: ${{ steps.cache-key.outputs.bazel_cas_restore_prefix }}' "$WORKFLOW"
 grep -Fq 'Fetch previous successful build timing baseline' "$WORKFLOW"
