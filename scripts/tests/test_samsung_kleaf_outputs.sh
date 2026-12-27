@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/scripts/finasu_manager_identity.sh"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -131,7 +132,9 @@ BZL
 
 export FAKE_SOURCE_ROOT="$SOURCE_ROOT"
 BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" \
+BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
     KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=1 \
+    KLEAF_KSU_VERSION=33457 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 grep -Fq 'path="../kernel-6.6"' \
     "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml"
@@ -148,16 +151,72 @@ grep -Fq 'content.append("BRANCH=majesty")' "$MGK_RULES"
 grep -Fxq -- '--config=stamp' "$SOURCE_ROOT/bazel.args"
 grep -Fxq -- '--nokleaf_localversion' "$SOURCE_ROOT/bazel.args"
 grep -Fq -- "--disk_cache=$TMP_DIR/bazel-disk-cache" "$SOURCE_ROOT/bazel.args"
-grep -Fq -- "--repository_cache=$SOURCE_ROOT/out/target/product/a14xm/obj/KLEAF_OBJ/bazel/repository-cache" \
+grep -Fq -- "--repository_cache=$TMP_DIR/bazel-repository-cache" \
     "$SOURCE_ROOT/bazel.args"
+[[ "$(grep -Fc '"KSU_VERSION=33457"' "$MGK_RULES")" == 2 ]]
 
 mkdir -p "$SOURCE_ROOT/kernel/KernelSU/kernel"
 KLEAF_OVERLAY_NAME=majesty-workflow.config \
     KLEAF_KSU_SRC="$SOURCE_ROOT/kernel/KernelSU/kernel" \
+    BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
     CONFIG_ONLY=1 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
 [[ "$(grep -Fc "KSU_SRC=$SOURCE_ROOT/kernel/KernelSU/kernel" "$MGK_RULES")" == 2 ]]
+! grep -q '"KSU_VERSION=33457"' "$MGK_RULES"
 ! grep -q 'KCFLAGS' "$MGK_RULES"
+
+TEST_FINASU="$TMP_DIR/finasu-metadata"
+mkdir -p "$TEST_FINASU/kernel"
+printf 'test manager source\n' > "$TEST_FINASU/kernel/source.c"
+git -C "$TEST_FINASU" init --quiet
+git -C "$TEST_FINASU" config user.name "KLEAF metadata test"
+git -C "$TEST_FINASU" config user.email "kleaf-metadata@example.invalid"
+git -C "$TEST_FINASU" add kernel/source.c
+git -C "$TEST_FINASU" -c commit.gpgsign=false commit --quiet -m "Add manager source"
+git -C "$TEST_FINASU" tag v9.8.7
+git -C "$TEST_FINASU" checkout --quiet --detach v9.8.7
+TEST_GIT_VERSION="$(git -C "$TEST_FINASU" rev-list --count HEAD)"
+TEST_KSU_VERSION="$((30000 + TEST_GIT_VERSION))"
+TEST_VERSION_TAG="$(git -C "$TEST_FINASU" describe --tags --abbrev=0 | sed 's/^v//')"
+TEST_VERSION_SHA="$(git -C "$TEST_FINASU" rev-parse --short=8 HEAD)"
+TEST_VERSION_BRANCH="$(git -C "$TEST_FINASU" rev-parse --abbrev-ref HEAD)"
+TEST_VERSION_FULL="v${TEST_VERSION_TAG}-${TEST_VERSION_SHA}@${TEST_VERSION_BRANCH}"
+
+KLEAF_OVERLAY_NAME=majesty-workflow.config \
+    KLEAF_KSU_VERSION="$TEST_KSU_VERSION" \
+    KLEAF_KSU_GIT_VERSION="$TEST_GIT_VERSION" \
+    KLEAF_KSU_GIT_TAG="$TEST_VERSION_TAG" \
+    KLEAF_KSU_VERSION_FULL="$TEST_VERSION_FULL" \
+    KLEAF_KSU_EXPECTED_SIZE2="$FINASU_MANAGER_SIGNATURE_SIZE" \
+    KLEAF_KSU_EXPECTED_HASH2="$FINASU_MANAGER_SIGNATURE_HASH" \
+    KLEAF_KSU_SECOND_SIGNATURE_RELEASE=1 \
+    KLEAF_KSU_MANAGER_PACKAGE="$FINASU_MANAGER_PACKAGE" \
+    BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
+    CONFIG_ONLY=1 \
+    bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+[[ "$(grep -Fc '"KSU_GIT_VERSION_VALID=1"' "$MGK_RULES")" == 2 ]]
+[[ "$(grep -Fc "\"KSU_GIT_VERSION=$TEST_GIT_VERSION\"" "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc '"KSU_GIT_TAG=9.8.7"' "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc '"KSU_VERSION_TAG=9.8.7"' "$MGK_RULES")" == 2 ]]
+[[ "$(grep -Fc "\"KSU_VERSION_FULL=$TEST_VERSION_FULL\"" "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc "\"KSU_EXPECTED_SIZE2=$FINASU_MANAGER_SIGNATURE_SIZE\"" "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc "\"KSU_EXPECTED_HASH2=$FINASU_MANAGER_SIGNATURE_HASH\"" "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc '"KSU_SECOND_SIGNATURE_RELEASE=1"' "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc "\"KSU_MANAGER_PACKAGE=$FINASU_MANAGER_PACKAGE\"" "$MGK_RULES")" == 2 ]]
+
+    KLEAF_OVERLAY_NAME=majesty-workflow.config \
+        KLEAF_KSU_VERSION="$TEST_KSU_VERSION" \
+        KLEAF_KSU_GIT_VERSION="$TEST_GIT_VERSION" \
+        KLEAF_KSU_GIT_TAG="$TEST_VERSION_TAG" \
+        BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
+        CONFIG_ONLY=1 \
+        bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+    [[ "$(grep -Fc '"KSU_GIT_VERSION_VALID=1"' "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc "\"KSU_GIT_VERSION=$TEST_GIT_VERSION\"" "$MGK_RULES")" == 2 ]]
+    [[ "$(grep -Fc '"KSU_GIT_TAG=9.8.7"' "$MGK_RULES")" == 2 ]]
+    ! grep -q '"KSU_VERSION_TAG=' "$MGK_RULES"
+    ! grep -q '"KSU_VERSION_FULL=' "$MGK_RULES"
+    ! grep -q '"KSU_EXPECTED_HASH2=' "$MGK_RULES"
 
 cat > "$BUILD_OBJ/.config" <<'CONFIG'
 CONFIG_ZRAM=y
@@ -166,9 +225,12 @@ CONFIG_ZRAM_WRITEBACK=y
 CONFIG_LOCALVERSION="6.6.127"
 # CONFIG_LOCALVERSION_AUTO is not set
 CONFIG
-BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" SANDBOX=0 \
+BAZEL_DISK_CACHE="$TMP_DIR/bazel-disk-cache" \
+BAZEL_REPOSITORY_CACHE="$TMP_DIR/bazel-repository-cache" \
+SANDBOX=0 \
     KLEAF_OVERLAY_NAME=majesty-workflow.config CONFIG_ONLY=0 \
     bash "$ROOT/scripts/build_samsung_kleaf.sh" "$SOURCE_ROOT" "$BUILD_OBJ" "$DIST"
+! grep -Eq '"KSU_(GIT_VERSION|GIT_VERSION_VALID|VERSION_FULL)=' "$MGK_RULES"
 grep -Fq -- '--config=local --nokleaf_localversion' \
     "$SOURCE_ROOT/native-kleaf-args"
 grep -Fxq "$SOURCE_ROOT/kernel/kernel_device_modules-6.6/fake_manifest.xml" \
@@ -186,5 +248,7 @@ grep -Fq '# MAJESTY: built-in ZRAM/ZSMALLOC are supplied by vmlinux, not module 
 grep -Fq '"kernel/kheaders.ko"' "$GKI_MODULES"
 grep -Fq '"drivers/block/zram/zram.ko"' "$GKI_MODULES" # ABI unprotected list is not a module-output request.
 grep -Fq -- "--disk_cache=$TMP_DIR/bazel-disk-cache" "$SOURCE_ROOT/native-kleaf-args"
+grep -Fq -- "--repository_cache=$TMP_DIR/bazel-repository-cache" "$SOURCE_ROOT/native-kleaf-args"
+grep -Eq -- '--jobs=[0-9]+' "$SOURCE_ROOT/native-kleaf-args"
 
 echo "Samsung KLEAF output normalization passed"

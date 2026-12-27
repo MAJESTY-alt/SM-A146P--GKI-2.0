@@ -7,6 +7,7 @@ SOURCE_ROOT="${1:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 BUILD_OBJ="${2:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 DIST="${3:?Usage: $0 <Samsung-source> <build-obj> <dist>}"
 SOURCE_ROOT="$(cd "$SOURCE_ROOT" && pwd)"
+BAZEL_REPOSITORY_CACHE="${BAZEL_REPOSITORY_CACHE:-$ROOT/out/bazel-repository-cache}"
 DEVICE_MODULES_DIR="kernel_device_modules-6.6"
 PROJECT="mgk_64_k66"
 MODE="user"
@@ -25,7 +26,7 @@ die() {
 }
 
 report_stage() {
-    printf 'BUILD_STAGE name="%s" duration_seconds=%s\n' "$1" "$2"
+    bash "$ROOT/scripts/record_build_stage.sh" "$1" "$2"
 }
 
 [[ -s "$SOURCE_ROOT/kernel/$DEVICE_MODULES_DIR/kernel/configs/$OVERLAY" ]] ||
@@ -111,14 +112,53 @@ printf 'BRANCH=%s\n' "$RELEASE_BRANCH" > "$BUILD_CONFIG_OVERLAY"
 MGK_RULES="$SOURCE_ROOT/kernel/build/bazel_mgk_rules/mgk.bzl"
 [[ -f "$MGK_RULES" ]] || die "Samsung KLEAF module rules are missing: $MGK_RULES"
 
-python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" <<'PY'
+python3 - "$MGK_RULES" "${KLEAF_KSU_SRC:-}" "$RELEASE_BRANCH" \
+    "${KLEAF_KSU_VERSION:-}" "${KLEAF_KSU_GIT_VERSION:-}" \
+    "${KLEAF_KSU_VERSION_FULL:-}" "${KLEAF_KSU_GIT_TAG:-}" \
+    "${KLEAF_KSU_EXPECTED_SIZE2:-}" "${KLEAF_KSU_EXPECTED_HASH2:-}" \
+    "${KLEAF_KSU_SECOND_SIGNATURE_RELEASE:-}" \
+    "${KLEAF_KSU_MANAGER_PACKAGE:-}" <<'PY'
+import json
 import pathlib
+import re
 import sys
 
 rules = pathlib.Path(sys.argv[1])
 ksu_src = pathlib.Path(sys.argv[2]).resolve() if sys.argv[2] else None
 release_branch = sys.argv[3]
+ksu_version = sys.argv[4]
+ksu_git_version = sys.argv[5]
+ksu_version_full = sys.argv[6]
+ksu_git_tag = sys.argv[7]
+ksu_expected_size2 = sys.argv[8]
+ksu_expected_hash2 = sys.argv[9]
+ksu_second_signature_release = sys.argv[10]
+ksu_manager_package = sys.argv[11]
 text = rules.read_text()
+
+if bool(ksu_git_version) != bool(ksu_git_tag):
+    raise SystemExit("KLEAF manager Git version and tag must be supplied together")
+if ksu_git_version and not ksu_git_version.isdecimal():
+    raise SystemExit("KLEAF manager Git version must be numeric")
+if ksu_git_tag and not re.fullmatch(r"[A-Za-z0-9._/@+-]+", ksu_git_tag):
+    raise SystemExit("KLEAF manager Git tag is not safe to embed")
+if ksu_version_full and (
+    not re.fullmatch(r"[A-Za-z0-9._/@+-]+", ksu_version_full)
+    or "@" not in ksu_version_full
+):
+    raise SystemExit("FinaSU KLEAF full version is not safe to embed")
+if bool(ksu_expected_size2) != bool(ksu_expected_hash2):
+    raise SystemExit("KLEAF second manager signature size and hash must be supplied together")
+if ksu_expected_size2 and not re.fullmatch(r"0x[0-9a-fA-F]+", ksu_expected_size2):
+    raise SystemExit("KLEAF second manager signature size must be hexadecimal")
+if ksu_expected_hash2 and not re.fullmatch(r"[0-9a-f]{64}", ksu_expected_hash2):
+    raise SystemExit("KLEAF second manager signature hash must be lowercase SHA-256")
+if ksu_second_signature_release and ksu_second_signature_release != "1":
+    raise SystemExit("KLEAF second manager signature release marker must be 1")
+if ksu_second_signature_release and not ksu_expected_hash2:
+    raise SystemExit("KLEAF second manager signature release marker has no signature")
+if ksu_manager_package and not re.fullmatch(r"[A-Za-z0-9_.]+", ksu_manager_package):
+    raise SystemExit("KLEAF manager package name is not safe to embed")
 
 impl_start = text.find("def _mgk_build_config_impl(ctx):")
 branch_assignment = f'    content.append("BRANCH={release_branch}")\n'
@@ -128,30 +168,73 @@ if branch_assignment not in text:
         raise SystemExit("MGK build-config implementation structure changed")
     text = text[:branch_position] + branch_assignment + text[branch_position:]
 
-if ksu_src:
-    markers = (
-        'name = "{}_kernel_aarch64.{}".format(name, build),',
-        'name = "{}.{}".format(name, build),',
+markers = (
+    'name = "{}_kernel_aarch64.{}".format(name, build),',
+    'name = "{}.{}".format(name, build),',
+)
+for marker in markers:
+    target = text.find(marker)
+    if target < 0:
+        raise SystemExit(f"KLEAF kernel target not found: {marker}")
+    make_goals = text.find("make_goals = [", target)
+    if make_goals < 0:
+        raise SystemExit(f"KLEAF make_goals not found after: {marker}")
+    list_end = text.find("\n                ],", make_goals)
+    if list_end < 0:
+        raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
+    block = text[make_goals:list_end]
+    block = "\n".join(
+        line for line in block.split("\n")
+        if not re.match(
+            r'^[ \t]*"KSU_(?:SRC|VERSION|VERSION_FULL|GIT_VERSION|GIT_VERSION_VALID|'
+            r'GIT_TAG|EXPECTED_SIZE2|EXPECTED_HASH2|SECOND_SIGNATURE_RELEASE|MANAGER_PACKAGE)=',
+            line,
+        )
     )
-    for marker in markers:
-        target = text.find(marker)
-        if target < 0:
-            raise SystemExit(f"KLEAF kernel target not found: {marker}")
-        make_goals = text.find("make_goals = [", target)
-        if make_goals < 0:
-            raise SystemExit(f"KLEAF make_goals not found after: {marker}")
-        list_end = text.find("\n                ],", make_goals)
-        if list_end < 0:
-            raise SystemExit(f"KLEAF make_goals list is malformed after: {marker}")
+    goal_lines = []
+    if ksu_src:
         goal = f'                    "KSU_SRC={ksu_src}",'
-        if goal not in text[make_goals:list_end]:
-            text = text[:list_end] + "\n" + goal + text[list_end:]
+        goal_lines.append(goal)
+    if ksu_version:
+        goal = f'                    "KSU_VERSION={ksu_version}",'
+        goal_lines.append(goal)
+    if ksu_git_version:
+        goal_lines.extend((
+            "                    " + json.dumps("KSU_GIT_VERSION_VALID=1") + ",",
+            "                    " + json.dumps(f"KSU_GIT_VERSION={ksu_git_version}") + ",",
+            "                    " + json.dumps(f"KSU_GIT_TAG={ksu_git_tag}") + ",",
+        ))
+    if ksu_version_full:
+        goal_lines.append(
+            "                    " + json.dumps(f"KSU_VERSION_FULL={ksu_version_full}") + ","
+        )
+        goal_lines.append(
+            "                    " + json.dumps(f"KSU_VERSION_TAG={ksu_git_tag}") + ","
+        )
+    if ksu_expected_size2:
+        goal_lines.extend((
+            "                    " + json.dumps(f"KSU_EXPECTED_SIZE2={ksu_expected_size2}") + ",",
+            "                    " + json.dumps(f"KSU_EXPECTED_HASH2={ksu_expected_hash2}") + ",",
+        ))
+    if ksu_second_signature_release:
+        goal_lines.append(
+            "                    " + json.dumps(
+                f"KSU_SECOND_SIGNATURE_RELEASE={ksu_second_signature_release}"
+            ) + ","
+        )
+    if ksu_manager_package:
+        goal_lines.append(
+            "                    " + json.dumps(f"KSU_MANAGER_PACKAGE={ksu_manager_package}") + ","
+        )
+    block += ("\n" if block else "") + "\n".join(goal_lines)
+    text = text[:make_goals] + block + text[list_end:]
 
 rules.write_text(text)
 PY
 
 mkdir -p "$BUILD_OBJ" "$DIST"
 
+CONFIG_GENERATION_STARTED=$SECONDS
 (
     cd "$SOURCE_ROOT/kernel"
     python3 "$DEVICE_MODULES_DIR/scripts/gen_build_config.py" \
@@ -162,6 +245,7 @@ mkdir -p "$BUILD_OBJ" "$DIST"
         -m "$MODE" \
         -o "$BUILD_CONFIG_REL"
 )
+report_stage "KLEAF build config generation" "$((SECONDS - CONFIG_GENERATION_STARTED))"
 
 export DEVICE_MODULES_DIR
 export BUILD_CONFIG="$BUILD_CONFIG_REL"
@@ -194,12 +278,13 @@ if [[ "${CONFIG_ONLY:-0}" == "1" ]]; then
             "--//build/bazel_mgk_rules:kernel_version=${KERNEL_VERSION_NUM}"
         )
         if [[ -n "${BAZEL_DISK_CACHE:-}" ]]; then
-            mkdir -p "$BAZEL_DISK_CACHE" "$KLEAF_OUT/bazel/repository-cache"
+            mkdir -p "$BAZEL_DISK_CACHE"
             BAZEL_ARGS+=(
                 "--disk_cache=$BAZEL_DISK_CACHE"
-                "--repository_cache=$KLEAF_OUT/bazel/repository-cache"
             )
         fi
+        mkdir -p "$BAZEL_REPOSITORY_CACHE"
+        BAZEL_ARGS+=("--repository_cache=$BAZEL_REPOSITORY_CACHE")
         CONFIG_TARGET="//$DEVICE_MODULES_DIR:${PROJECT}_kernel_aarch64.${MODE}_config"
 
         ./tools/bazel "${BAZEL_OUT_ARGS[@]}" build \
@@ -230,10 +315,13 @@ else
     KLEAF_SETUP_STARTED=$SECONDS
     NATIVE_KLEAF_ARGS="${SANDBOX_ARGS:-}"
     if [[ -n "${BAZEL_DISK_CACHE:-}" ]]; then
-        mkdir -p "$BAZEL_DISK_CACHE" "$KLEAF_OUT/bazel/repository-cache"
+        mkdir -p "$BAZEL_DISK_CACHE"
         NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--disk_cache=$BAZEL_DISK_CACHE"
-        NATIVE_KLEAF_ARGS="$NATIVE_KLEAF_ARGS --repository_cache=$KLEAF_OUT/bazel/repository-cache"
     fi
+    mkdir -p "$BAZEL_REPOSITORY_CACHE"
+    NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--repository_cache=$BAZEL_REPOSITORY_CACHE"
+    KLEAF_JOBS="${KLEAF_JOBS:-$(nproc)}"
+    NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--jobs=$KLEAF_JOBS"
     if [[ "${SANDBOX:-1}" == "0" ]]; then
         NATIVE_KLEAF_ARGS="${NATIVE_KLEAF_ARGS:+$NATIVE_KLEAF_ARGS }--config=local"
     fi
@@ -242,9 +330,16 @@ else
     KLEAF_BUILD_STARTED=$SECONDS
     (
         cd "$SOURCE_ROOT/kernel"
+        if [[ -n "${KLEAF_KSU_VERSION:-}" ]]; then
+            printf 'KLEAF root version argument: %s\n' "$KLEAF_KSU_VERSION"
+        fi
+        if [[ -n "${KLEAF_KSU_GIT_VERSION:-}" ]]; then
+            printf 'KLEAF root Git version argument: %s\n' "$KLEAF_KSU_GIT_VERSION"
+            printf 'KLEAF root Git tag argument: %s\n' "$KLEAF_KSU_GIT_TAG"
+        fi
         SANDBOX=1 SANDBOX_ARGS="$NATIVE_KLEAF_ARGS" \
             "$DEVICE_MODULES_DIR/build.sh"
-    )
+    ) 2>&1 | tee "$DIST/kleaf-build.log"
     report_stage "KLEAF compile, link/BTF, and module staging" \
         "$((SECONDS - KLEAF_BUILD_STARTED))"
 

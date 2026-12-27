@@ -48,6 +48,9 @@ git -C "$SOURCE" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
 
 COMMIT="$(git -C "$SOURCE" rev-parse HEAD)"
 VERSION_NAME=""
+ROOT_GIT_VERSION=""
+ROOT_GIT_TAG=""
+ROOT_VERSION_FULL=""
 
 case "$FLAVOR" in
 
@@ -61,6 +64,14 @@ case "$FLAVOR" in
 
         VERSION=$((30000 + COUNT))
         VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+        ROOT_GIT_VERSION="$COUNT"
+        VERSION_TAG="$(
+            git -C "$SOURCE" describe --tags --abbrev=0 HEAD 2>/dev/null |
+                sed 's/^v//' || true
+        )"
+        VERSION_SHA="$(git -C "$SOURCE" rev-parse --short=8 HEAD)"
+        VERSION_BRANCH="$(git -C "$SOURCE" rev-parse --abbrev-ref HEAD)"
+        ROOT_VERSION_FULL="v${VERSION_TAG:-unknown}-${VERSION_SHA}@${VERSION_BRANCH}"
 
         echo "FinaSU commit count: $COUNT" >&2
         echo "FinaSU Manager/kernel version: $VERSION" >&2
@@ -288,6 +299,24 @@ case "$FLAVOR" in
         ;;
 
     next)
+        MANAGER_BUILD_FILE="$SOURCE/manager/build.gradle.kts"
+        [[ -f "$MANAGER_BUILD_FILE" ]] || {
+            echo "ERROR: KernelSU-Next manager/build.gradle.kts is missing." >&2
+            exit 1
+        }
+        MANAGER_MAJOR="$(
+            sed -nE 's/^[[:space:]]*val major = ([0-9]+).*$/\1/p' \
+                "$MANAGER_BUILD_FILE" | head -n1
+        )"
+        [[ "$MANAGER_MAJOR" == 1 ]] || {
+            echo "ERROR: KernelSU-Next Manager major version does not match the Kbuild formula." >&2
+            exit 1
+        }
+        grep -Fq 'return major * 30000 + commitCount' "$MANAGER_BUILD_FILE" || {
+            echo "ERROR: Unknown KernelSU-Next Manager version formula." >&2
+            exit 1
+        }
+
         BRANCH="$(git -C "$SOURCE" branch --show-current)"
         BASE_BRANCH="${BRANCH%%-*}"
 
@@ -302,6 +331,28 @@ case "$FLAVOR" in
         COUNT="$(git -C "$SOURCE" rev-list --count "$BASE_COMMIT")"
         VERSION=$((30000 + COUNT))
         VERSION_NAME="$(git -C "$SOURCE" describe --tags --always)"
+        ROOT_GIT_VERSION="$COUNT"
+        ROOT_GIT_TAG="$(
+            git -C "$SOURCE" describe --tags --abbrev=0 "$BASE_COMMIT" 2>/dev/null
+        )"
+        [[ -n "$ROOT_GIT_TAG" ]] || {
+            echo "ERROR: Cannot resolve KernelSU-Next version tag for $BASE_COMMIT." >&2
+            exit 1
+        }
+        ROOT_VERSION_FULL="$ROOT_GIT_TAG"
+        APP_DESCRIBE="$(
+            git -C "$SOURCE" describe --tags --long --abbrev=8 "$BASE_COMMIT"
+        )"
+        if [[ "$APP_DESCRIBE" =~ ^(.+)-([0-9]+)-g([0-9a-f]{8})$ ]]; then
+            [[ "${BASH_REMATCH[1]}" == "$ROOT_GIT_TAG" ]] || {
+                echo "ERROR: KernelSU-Next Manager tag formula changed unexpectedly." >&2
+                exit 1
+            }
+            VERSION_NAME="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-g${BASH_REMATCH[3]}"
+        else
+            echo "ERROR: Cannot resolve KernelSU-Next Manager version name: $APP_DESCRIBE" >&2
+            exit 1
+        fi
         ;;
     
    bakasu)
@@ -329,3 +380,12 @@ echo "ROOT_LABEL=$LABEL"
 echo "ROOT_VERSION=$VERSION"
 echo "ROOT_VERSION_NAME=$VERSION_NAME"
 echo "ROOT_COMMIT=$COMMIT"
+if [[ "$FLAVOR" == "finasu" ]]; then
+    echo "ROOT_GIT_VERSION=$ROOT_GIT_VERSION"
+    echo "ROOT_GIT_TAG=$VERSION_TAG"
+    echo "ROOT_VERSION_FULL=$ROOT_VERSION_FULL"
+elif [[ "$FLAVOR" == "next" ]]; then
+    echo "ROOT_GIT_VERSION=$ROOT_GIT_VERSION"
+    echo "ROOT_GIT_TAG=$ROOT_GIT_TAG"
+    echo "ROOT_VERSION_FULL=$ROOT_VERSION_FULL"
+fi

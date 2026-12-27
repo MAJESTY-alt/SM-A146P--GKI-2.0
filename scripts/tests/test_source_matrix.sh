@@ -12,7 +12,11 @@ grep -Fq 'name: MAJESTY-CONFIG-INPUT-${{ matrix.kernel_source }}-${{ matrix.ksu 
 grep -Fq 'pattern: MAJESTY-CONFIG-INPUT-*' "$WORKFLOW"
 grep -Fq 'name: MAJESTY-CONFIG-AUDIT' "$WORKFLOW"
 grep -Fq 'python3 scripts/compare_kernel_configs.py' "$WORKFLOW"
-grep -Fq 'https://github.com/MAJESTY-alt/samsung_a146u_kernel_source.git' "$WORKFLOW"
+grep -Fq 'https://github.com/jonhkimreyes-prog/samsung_a146u_kernel_source.git' "$WORKFLOW"
+grep -Fq 'Restore Bazel action cache' "$WORKFLOW"
+grep -Fq 'restore-keys: ${{ steps.cache-key.outputs.bazel_cas_restore_prefix }}' "$WORKFLOW"
+grep -Fq 'Fetch previous successful build timing baseline' "$WORKFLOW"
+grep -Fq 'name: SM-A146P-${{ matrix.kernel_source }}-${{ matrix.ksu }}-TIMING-${{ github.run_number }}' "$WORKFLOW"
 grep -Fq 'source "$GITHUB_WORKSPACE/scripts/fetch_kleaf_project.sh"' "$WORKFLOW"
 grep -Fq 'https://android.googlesource.com/platform/prebuilts/bazel/linux-x86_64' "$WORKFLOW"
 grep -Fq 'BAZEL_REVISION=5c92123af5646d469fc53ef61994f5bca0306f66' "$WORKFLOW"
@@ -39,7 +43,7 @@ grep -Fq 'KERNEL_SOURCE: ${{ matrix.kernel_source }}' "$WORKFLOW"
 grep -Fq 'if: ${{ inputs.config_only }}' "$WORKFLOW"
 grep -Fq 'pattern: SM-A146P-*.zip' "$WORKFLOW"
 grep -Fq 'merge-multiple: true' "$WORKFLOW"
-[[ "$(grep -Fc 'inputs.kernel_source' "$WORKFLOW")" -eq 1 ]]
+[[ "$(grep -Fc 'inputs.kernel_source' "$WORKFLOW")" -eq 2 ]]
 
 managers=(next finasu sukisu kazesu bakasu)
 for selection in 6.6.89 6.6.127 Both; do
